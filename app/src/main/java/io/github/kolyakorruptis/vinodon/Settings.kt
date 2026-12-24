@@ -2,6 +2,7 @@ package io.github.kolyakorruptis.vinodon
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.kolyakorruptis.vinodon.mastodon.Visibility
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +18,13 @@ class Settings(context: Context) {
         _onboardingDone.value = true
     }
 
+    /** The visibility chosen for the last post, offered again next time. */
+    var lastVisibility: Visibility
+        get() = Visibility.entries.firstOrNull { it.name == prefs.getString(KEY_VISIBILITY, null) } ?: Visibility.PUBLIC
+        set(value) = prefs.edit { putString(KEY_VISIBILITY, value.name) }
+
     private companion object {
         const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_VISIBILITY = "last_visibility"
     }
 }

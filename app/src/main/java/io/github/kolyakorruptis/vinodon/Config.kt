@@ -13,4 +13,10 @@ object Config {
      * upload is encoded again from it, sized to fit the instance's limit.
      */
     const val STITCH_BITRATE = 8_000_000
+
+    /** Highest video bitrate for uploads (bit/s); long videos get less to fit the server's size limit. */
+    const val UPLOAD_MAX_BITRATE = 6_000_000
+
+    /** Audio bitrate of uploads (bit/s), counted in the size budget. */
+    const val UPLOAD_AUDIO_BITRATE = 128_000
 }

@@ -38,6 +38,7 @@ import androidx.lifecycle.lifecycleScope
 import io.github.kolyakorruptis.vinodon.ui.AccountScreen
 import io.github.kolyakorruptis.vinodon.ui.OnboardingScreen
 import io.github.kolyakorruptis.vinodon.ui.PlayerScreen
+import io.github.kolyakorruptis.vinodon.ui.PostScreen
 import io.github.kolyakorruptis.vinodon.ui.RecordScreen
 import io.github.kolyakorruptis.vinodon.ui.StitchScreen
 import io.github.kolyakorruptis.vinodon.ui.VideosScreen
@@ -90,6 +91,7 @@ private sealed interface Screen {
     data object Videos : Screen
     data class Player(val id: String) : Screen
     data object Account : Screen
+    data class Post(val id: String) : Screen
 }
 
 /** A tiny back stack; Record is always at the bottom. */
@@ -118,11 +120,27 @@ private fun VinodonNavigation(app: VinodonApp) {
             onOpenAccount = { push(Screen.Account) },
         )
         Screen.Account -> AccountScreen(app, onBack = ::pop)
-        Screen.Stitch -> StitchScreen(app.stitcher, app.library, onRecordNew = ::home, onOpenVideos = ::videos)
+        Screen.Stitch -> StitchScreen(
+            app.stitcher, app.library,
+            onRecordNew = ::home,
+            onOpenVideos = ::videos,
+            onPost = { push(Screen.Post(it)) },
+        )
+        is Screen.Post -> {
+            val item = app.library.find(screen.id)
+            if (item == null) pop() else PostScreen(item, app, onBack = {
+                app.uploader.reset()
+                pop()
+            })
+        }
         Screen.Videos -> VideosScreen(app.library, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
         is Screen.Player -> {
             val item = app.library.find(screen.id)
-            if (item == null) pop() else PlayerScreen(item, app.library, onBack = ::pop, onOpenVideos = ::videos)
+            if (item == null) {
+                pop()
+            } else {
+                PlayerScreen(item, app.library, onBack = ::pop, onOpenVideos = ::videos, onPost = { push(Screen.Post(item.id)) })
+            }
         }
     }
 }

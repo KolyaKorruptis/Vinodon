@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -36,6 +38,7 @@ fun StitchScreen(
     library: VideoLibrary,
     onRecordNew: () -> Unit,
     onOpenVideos: () -> Unit,
+    onPost: (String) -> Unit,
 ) {
     val state by stitcher.state.collectAsState()
 
@@ -73,7 +76,10 @@ fun StitchScreen(
                         "Saved to Videos · ${formatDuration(s.item.durationMs)}",
                         style = MaterialTheme.typography.bodyLarge,
                     )
-                    Button(onClick = onRecordNew) { Text("Record a new video") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Button(onClick = { onPost(s.item.id) }) { Text("Post to Mastodon") }
+                        OutlinedButton(onClick = onRecordNew) { Text("Record new") }
+                    }
                     VideoActions(
                         item = s.item,
                         library = library,

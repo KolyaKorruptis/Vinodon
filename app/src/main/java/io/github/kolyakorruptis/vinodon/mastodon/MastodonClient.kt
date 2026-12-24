@@ -4,10 +4,17 @@ import io.github.kolyakorruptis.vinodon.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.BufferedSink
+import okio.source
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -23,6 +30,21 @@ class Token(val accessToken: String, val scopes: String)
 
 class AccountInfo(val acct: String, val displayName: String)
 
+/** The server's limits that matter for posting a video. */
+class InstanceLimits(val videoSizeLimit: Long, val maxCharacters: Int) {
+    companion object {
+        /** Mastodon's defaults (99 MB since 4.2, 500 characters). */
+        val DEFAULT = InstanceLimits(99L * 1024 * 1024, 500)
+    }
+}
+
+enum class Visibility(val apiValue: String, val label: String, val description: String) {
+    PUBLIC("public", "Public", "Anyone, also in public timelines"),
+    UNLISTED("unlisted", "Quiet public", "Anyone, but not in public timelines or trends"),
+    PRIVATE("private", "Followers only", "Only your followers"),
+    DIRECT("direct", "Mentions only", "Only people you @mention in the text"),
+}
+
 /** The few Mastodon API calls Vinodon needs. All calls run on the IO dispatcher. */
 class MastodonClient {
 
@@ -32,6 +54,12 @@ class MastodonClient {
         .addInterceptor { chain ->
             chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build())
         }
+        .build()
+
+    /** Uploads can take minutes on a slow connection. */
+    private val uploadHttp = http.newBuilder()
+        .writeTimeout(10, TimeUnit.MINUTES)
+        .readTimeout(5, TimeUnit.MINUTES)
         .build()
 
     /** Reads the server's OAuth metadata. Older servers lack it; that is not an error. */
@@ -92,6 +120,94 @@ class MastodonClient {
         AccountInfo(json.getString("acct"), json.optString("display_name").ifEmpty { json.getString("username") })
     }
 
+    /** Video size and text length limits; Mastodon's defaults where the server doesn't say. */
+    suspend fun instanceLimits(instance: String): InstanceLimits = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("https://$instance/api/v2/instance").build()
+        val json = try {
+            expectJson(execute(request, instance), "read $instance's limits")
+        } catch (e: MastodonException) {
+            return@withContext InstanceLimits.DEFAULT
+        }
+        val config = json.optJSONObject("configuration")
+        InstanceLimits(
+            videoSizeLimit = config?.optJSONObject("media_attachments")?.optLong("video_size_limit")
+                ?.takeIf { it > 0 } ?: InstanceLimits.DEFAULT.videoSizeLimit,
+            maxCharacters = config?.optJSONObject("statuses")?.optInt("max_characters")
+                ?.takeIf { it > 0 } ?: InstanceLimits.DEFAULT.maxCharacters,
+        )
+    }
+
+    /**
+     * Uploads a video with its alt text. Returns the media ID; the server may still be
+     * processing it (see [isMediaReady]).
+     */
+    suspend fun uploadMedia(
+        account: Account,
+        file: File,
+        description: String,
+        onProgress: (Float) -> Unit,
+    ): String = withContext(Dispatchers.IO) {
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("file", "video.mp4", ProgressFileBody(file, "video/mp4".toMediaType(), onProgress))
+            .apply { if (description.isNotBlank()) addFormDataPart("description", description) }
+            .build()
+        val request = Request.Builder()
+            .url("https://${account.instance}/api/v2/media")
+            .header("Authorization", "Bearer ${account.accessToken}")
+            .post(body)
+            .build()
+        val response = try {
+            uploadHttp.newCall(request).execute()
+        } catch (e: IOException) {
+            throw MastodonException("The upload was interrupted. Check your connection and try again.", e)
+        }
+        val json = expectJson(response, "upload the video")
+        json.getString("id")
+    }
+
+    /** True once the server has finished processing an uploaded video. */
+    suspend fun isMediaReady(account: Account, mediaId: String): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url("https://${account.instance}/api/v1/media/$mediaId")
+            .header("Authorization", "Bearer ${account.accessToken}")
+            .build()
+        val response = execute(request, account.instance)
+        if (response.code == 206) {
+            response.close()
+            return@withContext false
+        }
+        val json = expectJson(response, "check the uploaded video")
+        !json.isNull("url")
+    }
+
+    /**
+     * Posts a status with one video and returns its web address. [idempotencyKey] makes a retry
+     * of the same post safe: the server won't create it twice.
+     */
+    suspend fun postStatus(
+        account: Account,
+        text: String,
+        mediaId: String,
+        visibility: Visibility,
+        contentWarning: String?,
+        idempotencyKey: String,
+    ): String = withContext(Dispatchers.IO) {
+        val body = FormBody.Builder()
+            .add("status", text)
+            .add("media_ids[]", mediaId)
+            .add("visibility", visibility.apiValue)
+            .apply { if (!contentWarning.isNullOrBlank()) add("spoiler_text", contentWarning) }
+            .build()
+        val request = Request.Builder()
+            .url("https://${account.instance}/api/v1/statuses")
+            .header("Authorization", "Bearer ${account.accessToken}")
+            .header("Idempotency-Key", idempotencyKey)
+            .post(body)
+            .build()
+        val json = expectJson(execute(request, account.instance), "post")
+        json.optString("url").ifEmpty { json.getString("uri") }
+    }
+
     /** Best effort: a failure here must not stop a logout. */
     suspend fun revoke(instance: String, client: ClientCredentials, accessToken: String) = withContext(Dispatchers.IO) {
         val body = FormBody.Builder()
@@ -130,5 +246,28 @@ class MastodonClient {
 
     private companion object {
         const val USER_AGENT = "Vinodon/${BuildConfig.VERSION_NAME} (Android)"
+    }
+}
+
+/** A file request body that reports how much of it was sent. */
+private class ProgressFileBody(
+    private val file: File,
+    private val type: MediaType,
+    private val onProgress: (Float) -> Unit,
+) : RequestBody() {
+    override fun contentType() = type
+    override fun contentLength() = file.length()
+    override fun writeTo(sink: BufferedSink) {
+        val total = file.length().coerceAtLeast(1)
+        var sent = 0L
+        file.source().use { source ->
+            while (true) {
+                val read = source.read(sink.buffer, 64 * 1024)
+                if (read == -1L) break
+                sink.emit()
+                sent += read
+                onProgress(sent.toFloat() / total)
+            }
+        }
     }
 }

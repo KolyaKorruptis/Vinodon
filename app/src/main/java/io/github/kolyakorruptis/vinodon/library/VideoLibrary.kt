@@ -5,10 +5,11 @@ import android.media.MediaMetadataRetriever
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONObject
 import java.io.File
 
-/** A finished, stitched video: a folder holding video.mp4 and thumb.jpg. */
-class VideoItem(val dir: File, val durationMs: Long) {
+/** A finished, stitched video: a folder holding video.mp4, thumb.jpg and, once posted, post.json. */
+class VideoItem(val dir: File, val durationMs: Long, val postUrl: String? = null) {
     val id: String get() = dir.name
     val video: File get() = File(dir, VIDEO)
     val thumbnail: File get() = File(dir, THUMB)
@@ -18,6 +19,7 @@ class VideoItem(val dir: File, val durationMs: Long) {
     companion object {
         const val VIDEO = "video.mp4"
         const val THUMB = "thumb.jpg"
+        const val POST = "post.json"
     }
 }
 
@@ -39,6 +41,15 @@ class VideoLibrary(private val root: File) {
         return item
     }
 
+    /** Remembers where the video was posted (the latest post if posted more than once). */
+    fun markPosted(item: VideoItem, url: String) {
+        File(item.dir, VideoItem.POST).writeText(
+            JSONObject().put("url", url).put("postedAt", System.currentTimeMillis()).toString()
+        )
+        val updated = VideoItem(item.dir, item.durationMs, url)
+        _videos.value = _videos.value.map { if (it.id == item.id) updated else it }
+    }
+
     fun delete(item: VideoItem) {
         item.dir.deleteRecursively()
         _videos.value = _videos.value.filterNot { it.id == item.id }
@@ -58,12 +69,18 @@ class VideoLibrary(private val root: File) {
         return try {
             retriever.setDataSource(video.absolutePath)
             val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-            if (ms > 0) VideoItem(dir, ms) else null
+            if (ms > 0) VideoItem(dir, ms, readPostUrl(dir)) else null
         } catch (e: RuntimeException) {
             null
         } finally {
             retriever.release()
         }
+    }
+
+    private fun readPostUrl(dir: File): String? = try {
+        File(dir, VideoItem.POST).takeIf { it.exists() }?.let { JSONObject(it.readText()).optString("url").ifEmpty { null } }
+    } catch (e: Exception) {
+        null
     }
 
     private fun writeThumbnail(item: VideoItem) {

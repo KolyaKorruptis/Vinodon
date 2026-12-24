@@ -1,6 +1,13 @@
 package io.github.kolyakorruptis.vinodon.ui
 
+import android.content.Intent
+import android.net.Uri
 import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,7 +30,13 @@ import io.github.kolyakorruptis.vinodon.library.VideoLibrary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PlayerScreen(item: VideoItem, library: VideoLibrary, onBack: () -> Unit, onOpenVideos: () -> Unit) {
+fun PlayerScreen(
+    item: VideoItem,
+    library: VideoLibrary,
+    onBack: () -> Unit,
+    onOpenVideos: () -> Unit,
+    onPost: () -> Unit,
+) {
     val context = LocalContext.current
     val title = DateUtils.formatDateTime(
         context, item.createdAt,
@@ -42,7 +55,22 @@ fun PlayerScreen(item: VideoItem, library: VideoLibrary, onBack: () -> Unit, onO
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             LoopingVideo(item.video, Modifier.fillMaxWidth().aspectRatio(1f))
-            Text(formatDuration(item.durationMs), Modifier.padding(16.dp))
+            Text(
+                formatDuration(item.durationMs) + if (item.postUrl != null) " · Posted" else "",
+                Modifier.padding(16.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            ) {
+                val posted = item.postUrl
+                Button(onClick = onPost) { Text(if (posted == null) "Post to Mastodon" else "Post again") }
+                if (posted != null) {
+                    OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(posted))) }) {
+                        Text("Open post")
+                    }
+                }
+            }
             VideoActions(
                 item = item,
                 library = library,
