@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -31,7 +32,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import io.github.kolyakorruptis.vinodon.ui.PlayerScreen
 import io.github.kolyakorruptis.vinodon.ui.RecordScreen
+import io.github.kolyakorruptis.vinodon.ui.StitchScreen
+import io.github.kolyakorruptis.vinodon.ui.VideosScreen
 import io.github.kolyakorruptis.vinodon.ui.VinodonTheme
 
 class MainActivity : ComponentActivity() {
@@ -42,9 +46,46 @@ class MainActivity : ComponentActivity() {
         setContent {
             VinodonTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    CameraPermissionGate { RecordScreen() }
+                    CameraPermissionGate { VinodonNavigation(application as VinodonApp) }
                 }
             }
+        }
+    }
+}
+
+private sealed interface Screen {
+    data object Record : Screen
+    data object Stitch : Screen
+    data object Videos : Screen
+    data class Player(val id: String) : Screen
+}
+
+/** A tiny back stack; Record is always at the bottom. */
+@Composable
+private fun VinodonNavigation(app: VinodonApp) {
+    var stack by remember { mutableStateOf(listOf<Screen>(Screen.Record)) }
+    fun push(screen: Screen) { stack = stack + screen }
+    fun pop() { stack = stack.dropLast(1) }
+    fun home() {
+        app.stitcher.reset()
+        stack = listOf(Screen.Record)
+    }
+    fun videos() {
+        app.stitcher.reset()
+        stack = listOf(Screen.Record, Screen.Videos)
+    }
+
+    BackHandler(enabled = stack.size > 1) {
+        if (stack.last() == Screen.Stitch) home() else pop()
+    }
+
+    when (val screen = stack.last()) {
+        Screen.Record -> RecordScreen(onFinished = { push(Screen.Stitch) }, onOpenVideos = { push(Screen.Videos) })
+        Screen.Stitch -> StitchScreen(app.stitcher, app.library, onRecordNew = ::home, onOpenVideos = ::videos)
+        Screen.Videos -> VideosScreen(app.library, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
+        is Screen.Player -> {
+            val item = app.library.find(screen.id)
+            if (item == null) pop() else PlayerScreen(item, app.library, onBack = ::pop, onOpenVideos = ::videos)
         }
     }
 }

@@ -44,9 +44,10 @@ class Session(private val dir: File) {
         _snippets.value = _snippets.value.dropLast(1)
     }
 
-    fun clear() {
-        dir.listFiles()?.forEach { it.delete() }
-        _snippets.value = emptyList()
+    /** Deletes the given snippets (once they are safely stitched into a video). */
+    fun remove(files: List<File>) {
+        files.forEach { it.delete() }
+        _snippets.value = _snippets.value.filterNot { it.file in files }
     }
 
     private fun load(): List<Snippet> {

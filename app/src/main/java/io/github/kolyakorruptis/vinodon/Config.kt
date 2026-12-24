@@ -7,4 +7,10 @@ object Config {
 
     /** Edge length of the square output video, in pixels. */
     const val OUTPUT_SIZE = 1080
+
+    /**
+     * Video bitrate of the stitched video kept in the app (bit/s). Generous on purpose: the
+     * upload is encoded again from it, sized to fit the instance's limit.
+     */
+    const val STITCH_BITRATE = 8_000_000
 }

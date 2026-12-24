@@ -1,0 +1,160 @@
+package io.github.kolyakorruptis.vinodon.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.compose.ContentFrame
+import io.github.kolyakorruptis.vinodon.library.VideoItem
+import io.github.kolyakorruptis.vinodon.library.VideoLibrary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** Plays [file] in a loop, Vine style. Tap to pause or resume; pauses while the app is in the background. */
+@Composable
+fun LoopingVideo(file: File, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val player = remember(file) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            repeatMode = Player.REPEAT_MODE_ONE
+            playWhenReady = true
+            prepare()
+        }
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(player, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> player.pause()
+                Lifecycle.Event.ON_RESUME -> player.play()
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    ContentFrame(
+        player = player,
+        modifier = modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+        ) { if (player.isPlaying) player.pause() else player.play() },
+        contentScale = ContentScale.Fit,
+    )
+}
+
+/** Loads a thumbnail off the main thread; null while loading or if there is none. */
+@Composable
+fun rememberThumbnail(file: File): ImageBitmap? {
+    val bitmap by produceState<ImageBitmap?>(null, file) {
+        value = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap() }
+    }
+    return bitmap
+}
+
+fun shareVideo(context: Context, file: File) {
+    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "video/mp4"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    context.startActivity(Intent.createChooser(send, null))
+}
+
+fun formatDuration(ms: Long): String {
+    val s = (ms + 500) / 1000
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+/** The actions offered wherever a single video is shown: after stitching and in the player. */
+@Composable
+fun VideoActions(
+    item: VideoItem,
+    library: VideoLibrary,
+    onOpenVideos: () -> Unit,
+    onDeleted: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally)) {
+        ActionItem(Icons.Filled.Share, "Share") { shareVideo(context, item.video) }
+        ActionItem(Icons.Filled.Delete, "Delete") { confirmDelete = true }
+        ActionItem(Icons.Filled.VideoLibrary, "All videos", onOpenVideos)
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this video?") },
+            text = { Text("It is removed from Vinodon. Posts already on Mastodon stay.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    library.delete(item)
+                    onDeleted()
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** A round icon button with a short label underneath. */
+@Composable
+private fun ActionItem(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
+            Icon(icon, contentDescription = null)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium)
+    }
+}

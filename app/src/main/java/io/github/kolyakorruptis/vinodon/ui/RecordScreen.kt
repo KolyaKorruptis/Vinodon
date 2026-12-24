@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -64,7 +65,11 @@ import io.github.kolyakorruptis.vinodon.BuildConfig
 import io.github.kolyakorruptis.vinodon.Config
 
 @Composable
-fun RecordScreen(vm: RecordViewModel = viewModel()) {
+fun RecordScreen(
+    onFinished: () -> Unit,
+    onOpenVideos: () -> Unit,
+    vm: RecordViewModel = viewModel(),
+) {
     val owner = LocalLifecycleOwner.current
     val lensFacing by vm.camera.lensFacing.collectAsState()
     val surfaceRequest by vm.camera.surfaceRequest.collectAsState()
@@ -74,6 +79,7 @@ fun RecordScreen(vm: RecordViewModel = viewModel()) {
     val diagnostics by vm.camera.diagnostics.collectAsState()
 
     LaunchedEffect(lensFacing) { vm.camera.bind(owner) }
+    LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
 
     // The screen stays portrait; icons turn with the phone, and so does each recording.
     val deviceRotation = rememberDeviceRotation()
@@ -96,8 +102,11 @@ fun RecordScreen(vm: RecordViewModel = viewModel()) {
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
+            IconButton(onClick = onOpenVideos, enabled = !isRecording) {
+                Icon(Icons.Filled.VideoLibrary, "Videos")
+            }
             TextButton(
-                onClick = { /* Stitching comes in the next build step. */ },
+                onClick = vm::finish,
                 enabled = snippets.isNotEmpty() && !isRecording,
             ) { Text("Finish") }
         }
