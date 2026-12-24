@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
@@ -68,6 +69,7 @@ import io.github.kolyakorruptis.vinodon.Config
 fun RecordScreen(
     onFinished: () -> Unit,
     onOpenVideos: () -> Unit,
+    onOpenAccount: () -> Unit,
     vm: RecordViewModel = viewModel(),
 ) {
     val owner = LocalLifecycleOwner.current
@@ -102,6 +104,9 @@ fun RecordScreen(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
+            IconButton(onClick = onOpenAccount, enabled = !isRecording) {
+                Icon(Icons.Filled.AccountCircle, "Mastodon account")
+            }
             IconButton(onClick = onOpenVideos, enabled = !isRecording) {
                 Icon(Icons.Filled.VideoLibrary, "Videos")
             }

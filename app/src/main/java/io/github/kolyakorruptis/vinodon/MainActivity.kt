@@ -1,6 +1,7 @@
 package io.github.kolyakorruptis.vinodon
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.view.WindowManager
@@ -22,6 +23,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,24 +34,53 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import io.github.kolyakorruptis.vinodon.ui.AccountScreen
+import io.github.kolyakorruptis.vinodon.ui.OnboardingScreen
 import io.github.kolyakorruptis.vinodon.ui.PlayerScreen
 import io.github.kolyakorruptis.vinodon.ui.RecordScreen
 import io.github.kolyakorruptis.vinodon.ui.StitchScreen
 import io.github.kolyakorruptis.vinodon.ui.VideosScreen
 import io.github.kolyakorruptis.vinodon.ui.VinodonTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private val app get() = application as VinodonApp
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // Also after Android killed the app while the login page was open.
+        if (savedInstanceState == null) handleLoginRedirect(intent)
         setContent {
             VinodonTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    CameraPermissionGate { VinodonNavigation(application as VinodonApp) }
+                    val onboardingDone by app.settings.onboardingDone.collectAsState()
+                    if (onboardingDone) {
+                        CameraPermissionGate { VinodonNavigation(app) }
+                    } else {
+                        OnboardingScreen(app, onDone = app.settings::setOnboardingDone)
+                    }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleLoginRedirect(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the login page without an answer (e.g. the tab was closed).
+        app.login.abandoned()
+    }
+
+    private fun handleLoginRedirect(intent: Intent?) {
+        val uri = intent?.data
+        if (app.login.isRedirect(uri)) lifecycleScope.launch { app.login.complete(uri!!) }
     }
 }
 
@@ -58,6 +89,7 @@ private sealed interface Screen {
     data object Stitch : Screen
     data object Videos : Screen
     data class Player(val id: String) : Screen
+    data object Account : Screen
 }
 
 /** A tiny back stack; Record is always at the bottom. */
@@ -80,7 +112,12 @@ private fun VinodonNavigation(app: VinodonApp) {
     }
 
     when (val screen = stack.last()) {
-        Screen.Record -> RecordScreen(onFinished = { push(Screen.Stitch) }, onOpenVideos = { push(Screen.Videos) })
+        Screen.Record -> RecordScreen(
+            onFinished = { push(Screen.Stitch) },
+            onOpenVideos = { push(Screen.Videos) },
+            onOpenAccount = { push(Screen.Account) },
+        )
+        Screen.Account -> AccountScreen(app, onBack = ::pop)
         Screen.Stitch -> StitchScreen(app.stitcher, app.library, onRecordNew = ::home, onOpenVideos = ::videos)
         Screen.Videos -> VideosScreen(app.library, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
         is Screen.Player -> {
