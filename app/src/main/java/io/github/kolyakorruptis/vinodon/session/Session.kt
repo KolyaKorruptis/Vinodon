@@ -1,0 +1,82 @@
+package io.github.kolyakorruptis.vinodon.session
+
+import android.media.MediaMetadataRetriever
+import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+
+class Snippet(val file: File, val durationMs: Long)
+
+/**
+ * The unfinished recording: one MP4 per press of the record button, in [dir].
+ *
+ * The folder is the whole state. File names are creation timestamps, so sorting by name gives
+ * the recording order, and each MP4 carries its own duration and rotation. A file the app was
+ * killed in the middle of writing has no readable duration and is dropped on the next start.
+ */
+class Session(private val dir: File) {
+
+    private val _snippets = MutableStateFlow(load())
+    val snippets: StateFlow<List<Snippet>> = _snippets.asStateFlow()
+
+    val totalMs: Long get() = _snippets.value.sumOf { it.durationMs }
+
+    fun newSnippetFile(): File {
+        dir.mkdirs()
+        return File(dir, "snippet-${System.currentTimeMillis()}.mp4")
+    }
+
+    /** Adds a finished recording, or deletes it if it holds no usable video. */
+    fun add(file: File) {
+        val duration = readDurationMs(file)
+        if (duration <= 0) {
+            file.delete()
+            return
+        }
+        _snippets.value = _snippets.value + Snippet(file, duration)
+    }
+
+    fun undo() {
+        val last = _snippets.value.lastOrNull() ?: return
+        last.file.delete()
+        _snippets.value = _snippets.value.dropLast(1)
+    }
+
+    fun clear() {
+        dir.listFiles()?.forEach { it.delete() }
+        _snippets.value = emptyList()
+    }
+
+    private fun load(): List<Snippet> {
+        val files = dir.listFiles { f -> f.name.endsWith(".mp4") }?.sortedBy { it.name } ?: return emptyList()
+        return files.mapNotNull { file ->
+            val duration = readDurationMs(file)
+            if (duration > 0) {
+                Snippet(file, duration)
+            } else {
+                Log.i(TAG, "Dropping unreadable snippet ${file.name}")
+                file.delete()
+                null
+            }
+        }
+    }
+
+    private fun readDurationMs(file: File): Long {
+        if (!file.exists() || file.length() == 0L) return 0
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(file.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
+        } catch (e: RuntimeException) {
+            0
+        } finally {
+            retriever.release()
+        }
+    }
+
+    private companion object {
+        const val TAG = "Session"
+    }
+}

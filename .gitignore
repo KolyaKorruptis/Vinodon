@@ -1,0 +1,25 @@
+# Build output
+*.apk
+*.aab
+build/
+.gradle/
+.kotlin/
+
+# Signing
+*.jks
+*.keystore
+
+# Local configuration (SDK path)
+local.properties
+
+# IDE
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/test_output
