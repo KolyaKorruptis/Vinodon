@@ -128,7 +128,7 @@ fun RecordScreen(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(painterResource(R.drawable.wordmark), "Vinodon", Modifier.padding(start = 8.dp).height(44.dp))
+            Image(painterResource(R.drawable.wordmark), "Vinodon", Modifier.padding(start = 8.dp).height(34.dp))
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenVideos, enabled = !isRecording) {
                 Icon(Icons.Filled.VideoLibrary, "Videos")
