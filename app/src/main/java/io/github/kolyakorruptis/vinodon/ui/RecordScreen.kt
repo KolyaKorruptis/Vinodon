@@ -36,17 +36,21 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
@@ -95,6 +99,23 @@ fun RecordScreen(
     val deviceRotation = rememberDeviceRotation()
     LaunchedEffect(deviceRotation) { vm.camera.setDeviceRotation(deviceRotation) }
     val iconAngle by animateFloatAsState(iconAngleFor(deviceRotation), label = "iconAngle")
+
+    // Only for the button: at the maximum length there is nothing left to add, so it just finishes.
+    var confirmFinish by rememberSaveable { mutableStateOf(false) }
+    if (confirmFinish) {
+        AlertDialog(
+            onDismissRequest = { confirmFinish = false },
+            title = { Text("Finish this video?") },
+            text = { Text("Your snippets are put together into one video. You can't add more to it afterwards.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmFinish = false
+                    vm.finish()
+                }) { Text("Finish") }
+            },
+            dismissButton = { TextButton(onClick = { confirmFinish = false }) { Text("Keep recording") } },
+        )
+    }
 
     Column(
         Modifier
@@ -168,7 +189,7 @@ fun RecordScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!roomy) {
-                    ControlButton(Icons.Filled.Check, "Finish", iconAngle, canFinish, besideRecord, vm::finish)
+                    ControlButton(Icons.Filled.Check, "Finish", iconAngle, canFinish, besideRecord, { confirmFinish = true })
                 }
                 ControlButton(Icons.AutoMirrored.Filled.Undo, "Undo", iconAngle, canFinish, besideRecord, vm::undo)
                 RecordButton(
@@ -185,7 +206,7 @@ fun RecordScreen(
                 // Away from the record button, so it isn't pressed by accident.
                 ControlButton(
                     Icons.Filled.Check, "Finish", iconAngle, canFinish,
-                    Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp), vm::finish,
+                    Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp), { confirmFinish = true },
                 )
             }
         }
