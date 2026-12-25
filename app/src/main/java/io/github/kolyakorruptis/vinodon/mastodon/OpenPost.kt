@@ -31,8 +31,8 @@ private fun Context.tryStart(intent: Intent): Boolean = try {
 }
 
 /**
- * The post's page in Mastodon's web app, for posts that aren't public. Unlike the post's own link it
- * also loads while the browser is logged out, and after logging in from there Mastodon returns to it.
+ * The post's page in Mastodon's web app, for posts that aren't public. It shows the post if the browser
+ * is logged in. If not, it says "not found", and logging in from there may lead to the home page.
  * (authorize_interaction can't be used: it asks for the login, but then finds public posts only.)
  * Links in another form, from other server software, stay as they are.
  */
