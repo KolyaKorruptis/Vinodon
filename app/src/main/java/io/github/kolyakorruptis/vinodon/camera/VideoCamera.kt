@@ -153,6 +153,8 @@ class VideoCamera(private val context: Context) {
         val effect = _filter.value.takeIf { it != Filter.NONE }?.let { filter ->
             val processor = previewFilter ?: PreviewFilter(onError = ::onFilterError).also { previewFilter = it }
             processor.filter = filter
+            processor.deviceRotation = deviceRotation
+            processor.mirrored = _lensFacing.value == CameraSelector.LENS_FACING_FRONT
             processor.effect
         }
         // Switching a filter on or off binds again; that must not change the zoom.
@@ -199,7 +201,12 @@ class VideoCamera(private val context: Context) {
     fun setDeviceRotation(rotation: Int) {
         deviceRotation = rotation
         // The rotation of a recording is fixed when it starts.
-        if (recording == null) videoCapture?.targetRotation = rotation
+        if (recording == null) applyRotation()
+    }
+
+    private fun applyRotation() {
+        videoCapture?.targetRotation = deviceRotation
+        previewFilter?.deviceRotation = deviceRotation
     }
 
     fun flip() {
@@ -245,7 +252,7 @@ class VideoCamera(private val context: Context) {
     fun startRecording(file: File, onFinished: (File) -> Unit) {
         val video = videoCapture ?: return
         if (recording != null) return
-        video.targetRotation = deviceRotation
+        applyRotation()
 
         val pressedAt = SystemClock.elapsedRealtime()
         var startMs = -1L
@@ -285,6 +292,7 @@ class VideoCamera(private val context: Context) {
         recording?.stop()
         recording = null
         _isRecording.value = false
+        applyRotation()
     }
 
     private fun hasAudioPermission() =

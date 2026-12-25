@@ -32,6 +32,14 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
     @Volatile
     var filter = Filter.NONE
 
+    /** How the phone is held, as a Surface.ROTATION_* value. */
+    @Volatile
+    var deviceRotation = Surface.ROTATION_0
+
+    /** Whether the preview shows a mirror image (the front camera). */
+    @Volatile
+    var mirrored = false
+
     private val thread = HandlerThread("PreviewFilter").apply { start() }
     private val handler = Handler(thread.looper)
     private val executor = Executor { handler.post(it) }
@@ -119,6 +127,9 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
                 program.setFloatsUniform("uMatrix", outputMatrix)
                 program.setFloatsUniform("uIn", square)
                 program.setFloatsUniform("uOut", square)
+                program.setFloatsUniform("uUp", upOnScreen(deviceRotation))
+                program.setFloatsUniform("uSide", floatArrayOf(if (mirrored) -1f else 1f))
+                program.setFloatsUniformIfPresent("uTime", floatArrayOf((started / 1_000_000 % 600_000) / 1000f))
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GlUtil.checkGlError()
@@ -171,6 +182,13 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
             }
             thread.quitSafely()
         }
+    }
+
+    private fun upOnScreen(rotation: Int) = when (rotation) {
+        Surface.ROTATION_90 -> floatArrayOf(1f, 0f)
+        Surface.ROTATION_180 -> floatArrayOf(0f, -1f)
+        Surface.ROTATION_270 -> floatArrayOf(-1f, 0f)
+        else -> floatArrayOf(0f, 1f)
     }
 
     private companion object {

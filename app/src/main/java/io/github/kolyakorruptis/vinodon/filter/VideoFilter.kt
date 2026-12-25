@@ -30,6 +30,7 @@ class VideoFilter(private val filter: Filter, private val size: Int) : GlEffect 
             try {
                 program.use()
                 program.setSamplerTexIdUniform("uTexture", inputTexId, 0)
+                program.setFloatsUniformIfPresent("uTime", floatArrayOf(presentationTimeUs / 1e6f))
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GlUtil.checkGlError()
