@@ -109,11 +109,11 @@ fun RecordScreen(
         ) {
             Image(painterResource(R.drawable.wordmark), "Vinodon", Modifier.padding(start = 8.dp).height(44.dp))
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onOpenSettings, enabled = !isRecording) {
-                Icon(Icons.Filled.Settings, "Settings")
-            }
             IconButton(onClick = onOpenVideos, enabled = !isRecording) {
                 Icon(Icons.Filled.VideoLibrary, "Videos")
+            }
+            IconButton(onClick = onOpenSettings, enabled = !isRecording) {
+                Icon(Icons.Filled.Settings, "Settings")
             }
         }
 
