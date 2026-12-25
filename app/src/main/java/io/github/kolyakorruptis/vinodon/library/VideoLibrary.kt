@@ -8,13 +8,15 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.io.File
 
-/** A finished, stitched video: a folder holding video.mp4, thumb.jpg and, once posted, post.json. */
+/** A finished, stitched video: a folder holding video.mp4, thumb.jpg, sound.json once the sound was chosen, and post.json once posted. */
 class VideoItem(
     val dir: File,
     val durationMs: Long,
     val postUrl: String? = null,
     /** The post isn't public, so its web page only shows when logged in. */
     val postNeedsLogin: Boolean = false,
+    /** Plays, is shared and is posted without sound. video.mp4 itself always keeps its sound. */
+    val muted: Boolean = true,
 ) {
     val id: String get() = dir.name
     val video: File get() = File(dir, VIDEO)
@@ -26,6 +28,7 @@ class VideoItem(
         const val VIDEO = "video.mp4"
         const val THUMB = "thumb.jpg"
         const val POST = "post.json"
+        const val SOUND = "sound.json"
     }
 }
 
@@ -52,8 +55,17 @@ class VideoLibrary(private val root: File) {
         File(item.dir, VideoItem.POST).writeText(
             JSONObject().put("url", url).put("needsLogin", needsLogin).put("postedAt", System.currentTimeMillis()).toString()
         )
-        val updated = VideoItem(item.dir, item.durationMs, url, needsLogin)
-        _videos.value = _videos.value.map { if (it.id == item.id) updated else it }
+        update(item.id) { VideoItem(it.dir, it.durationMs, url, needsLogin, it.muted) }
+    }
+
+    fun setMuted(item: VideoItem, muted: Boolean) {
+        File(item.dir, VideoItem.SOUND).writeText(JSONObject().put("muted", muted).toString())
+        update(item.id) { VideoItem(it.dir, it.durationMs, it.postUrl, it.postNeedsLogin, muted) }
+    }
+
+    /** Changes the current entry, which may be newer than the one a caller holds. */
+    private fun update(id: String, change: (VideoItem) -> VideoItem) {
+        _videos.value = _videos.value.map { if (it.id == id) change(it) else it }
     }
 
     fun delete(item: VideoItem) {
@@ -76,8 +88,12 @@ class VideoLibrary(private val root: File) {
             retriever.setDataSource(video.absolutePath)
             val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
             if (ms <= 0) return null
-            val post = readPost(dir)
-            VideoItem(dir, ms, post?.optString("url")?.ifEmpty { null }, post?.optBoolean("needsLogin") == true)
+            val post = readJson(File(dir, VideoItem.POST))
+            val sound = readJson(File(dir, VideoItem.SOUND))
+            VideoItem(
+                dir, ms, post?.optString("url")?.ifEmpty { null }, post?.optBoolean("needsLogin") == true,
+                muted = sound?.optBoolean("muted", true) ?: true,
+            )
         } catch (e: RuntimeException) {
             null
         } finally {
@@ -85,8 +101,8 @@ class VideoLibrary(private val root: File) {
         }
     }
 
-    private fun readPost(dir: File): JSONObject? = try {
-        File(dir, VideoItem.POST).takeIf { it.exists() }?.let { JSONObject(it.readText()) }
+    private fun readJson(file: File): JSONObject? = try {
+        file.takeIf { it.exists() }?.let { JSONObject(it.readText()) }
     } catch (e: Exception) {
         null
     }

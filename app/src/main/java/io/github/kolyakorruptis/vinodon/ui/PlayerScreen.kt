@@ -15,13 +15,14 @@ import io.github.kolyakorruptis.vinodon.library.VideoLibrary
 
 @Composable
 fun PlayerScreen(
-    item: VideoItem,
+    video: VideoItem,
     library: VideoLibrary,
     onHome: () -> Unit,
     onBack: () -> Unit,
     onPost: () -> Unit,
 ) {
     val context = LocalContext.current
+    val item = library.current(video)
     val title = DateUtils.formatDateTime(
         context, item.createdAt,
         DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL,
@@ -33,7 +34,7 @@ fun PlayerScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            LoopingVideo(item.video, Modifier.fillMaxWidth().aspectRatio(1f))
+            LoopingVideo(item.video, item.muted, Modifier.fillMaxWidth().aspectRatio(1f))
             VideoActions(
                 info = formatDuration(item.durationMs) + if (item.postUrl != null) " · Posted" else "",
                 item = item,

@@ -23,9 +23,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * Encodes the upload version of a stitched video: no sound track at all when [muted] (Mastodon
+ * Makes the version of a stitched video that leaves the app: no sound track at all when [muted] (Mastodon
  * then shows it as a looping GIF-style video), otherwise the sound times [gain] through the
- * limiter; video at [videoBitrate].
+ * limiter. The picture is encoded at [videoBitrate], or copied unchanged if that is null.
  */
 suspend fun renderUpload(
     context: Context,
@@ -33,7 +33,7 @@ suspend fun renderUpload(
     output: File,
     muted: Boolean,
     gain: Float,
-    videoBitrate: Int,
+    videoBitrate: Int?,
     onProgress: (Float) -> Unit,
 ) = withContext(Dispatchers.Main) {
     val audioProcessors = if (!muted && gain != 1f) {
@@ -61,7 +61,7 @@ suspend fun renderUpload(
         transformer = Transformer.Builder(context)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
-            .setEncoderFactory(videoEncoderFactory(context, videoBitrate))
+            .apply { if (videoBitrate != null) setEncoderFactory(videoEncoderFactory(context, videoBitrate)) }
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     handler.removeCallbacks(poller)

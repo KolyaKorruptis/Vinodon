@@ -38,9 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,7 +79,6 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
     var cwOn by rememberSaveable { mutableStateOf(false) }
     val cw = rememberTextFieldState()
     var visibility by rememberSaveable { mutableStateOf(app.settings.lastVisibility) }
-    var muted by rememberSaveable { mutableStateOf(true) }
     val idempotencyKey = rememberSaveable { UUID.randomUUID().toString() }
 
     val limits by produceState(InstanceLimits.DEFAULT, account) {
@@ -145,6 +141,11 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
                     Text(formatDuration(item.durationMs), style = MaterialTheme.typography.titleMedium)
                     Text("Posting as ${connected.handle}", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (item.muted) "Muted. Mastodon plays it in a loop, like a GIF." else "With sound",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
@@ -187,24 +188,6 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
 
             VisibilityPicker(visibility, enabled = editable, onChange = { visibility = it })
 
-            Text("Sound", style = MaterialTheme.typography.labelLarge)
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = !muted, onClick = { muted = false }, enabled = editable,
-                    shape = SegmentedButtonDefaults.itemShape(0, 2),
-                ) { Text("With sound") }
-                SegmentedButton(
-                    selected = muted, onClick = { muted = true }, enabled = editable,
-                    shape = SegmentedButtonDefaults.itemShape(1, 2),
-                ) { Text("Muted") }
-            }
-            Text(
-                if (muted) "No sound. Mastodon plays it in a loop, like a GIF."
-                else "Clip volume is aligned.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
             when (val s = state) {
                 is UploadState.Done -> PostedBox(s.url) {
                     openPost(context, s.url, s.needsLogin)
@@ -232,7 +215,7 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
                                     text.text.toString().trim(),
                                     altText.text.toString().trim(),
                                     cw.text.toString().trim().takeIf { cwOn && it.isNotEmpty() },
-                                    visibility, muted, idempotencyKey,
+                                    visibility, item.muted, idempotencyKey,
                                 ),
                             )
                         },

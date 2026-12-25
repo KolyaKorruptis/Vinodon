@@ -5,11 +5,12 @@ Hold the red button to record, let go to pause. Record as many snippets as you l
 * Switch between front and back camera, and pinch to zoom, using all the lenses your phone offers
 * Stabilized video where your phone supports it
 * Filters: VHS Glitch, Psychedelic Colors, Pixel, Black and White, Mirror and Fish Eye
+* Share and post each video muted, or with sound at an even volume
 
 <b>Posting to Mastodon</b>
 
 * Text, alt text, content warning and visibility
-* Muted, so it plays in a loop like a GIF, or with sound at an even volume
+* Muted videos play in a loop, like a GIF
 * Fitted to the size limit of your server
 * Works without a Mastodon account too, you can still share videos with any other app
 

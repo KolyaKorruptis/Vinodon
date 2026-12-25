@@ -1,9 +1,12 @@
 package io.github.kolyakorruptis.vinodon.ui
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CloudUpload
@@ -25,14 +29,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,22 +65,30 @@ import androidx.media3.ui.compose.ContentFrame
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
 import io.github.kolyakorruptis.vinodon.mastodon.openPost
+import io.github.kolyakorruptis.vinodon.upload.ShareCopy
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Plays [file] in a loop, Vine style. Tap to pause or resume; pauses while the app is in the background. */
+/**
+ * Plays [file] in a loop, Vine style, silently if [muted]. Tap to pause or resume; pauses while the
+ * app is in the background.
+ */
 @Composable
-fun LoopingVideo(file: File, modifier: Modifier = Modifier) {
+fun LoopingVideo(file: File, muted: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val player = remember(file) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
+            volume = if (muted) 0f else 1f
             repeatMode = Player.REPEAT_MODE_ONE
             playWhenReady = true
             prepare()
         }
     }
+    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(player, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -96,6 +114,13 @@ fun LoopingVideo(file: File, modifier: Modifier = Modifier) {
     )
 }
 
+/** The library's latest entry for [item], which knows its sound choice and whether it has been posted. */
+@Composable
+fun VideoLibrary.current(item: VideoItem): VideoItem {
+    val list by videos.collectAsState()
+    return list.find { it.id == item.id } ?: item
+}
+
 /** Loads a thumbnail off the main thread; null while loading or if there is none. */
 @Composable
 fun rememberThumbnail(file: File): ImageBitmap? {
@@ -110,6 +135,8 @@ fun shareVideo(context: Context, file: File) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "video/mp4"
         putExtra(Intent.EXTRA_STREAM, uri)
+        // Lets the share sheet itself read the video, for its preview.
+        clipData = ClipData.newRawUri(null, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, null))
@@ -121,8 +148,9 @@ fun formatDuration(ms: Long): String {
 }
 
 /**
- * What is below a single video, after stitching and in the player: a line about it, and one row of
- * actions. A posted video can also be opened on Mastodon.
+ * What is below a single video, after stitching and in the player: a line about it, its sound, and
+ * one row of actions. The sound choice applies to sharing and posting alike. A posted video can
+ * also be opened on Mastodon.
  */
 @Composable
 fun VideoActions(
@@ -134,6 +162,8 @@ fun VideoActions(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var sharing by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val posted = item.postUrl
     // The main action stands out: posting the video or, once posted, opening the post.
@@ -142,12 +172,36 @@ fun VideoActions(
 
     Column(
         modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(info, style = MaterialTheme.typography.bodyLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.width(300.dp)) {
+            SegmentedButton(
+                selected = item.muted, onClick = { library.setMuted(item, true) }, enabled = !sharing,
+                shape = SegmentedButtonDefaults.itemShape(0, 2),
+            ) { Text("Muted", maxLines = 1) }
+            SegmentedButton(
+                selected = !item.muted, onClick = { library.setMuted(item, false) }, enabled = !sharing,
+                shape = SegmentedButtonDefaults.itemShape(1, 2),
+            ) { Text("With sound", maxLines = 1) }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(if (posted == null) 24.dp else 20.dp)) {
-            ActionItem(Icons.Filled.Share, "Share") { shareVideo(context, item.video) }
+            ActionItem(Icons.Filled.Share, if (sharing) "Preparing…" else "Share", enabled = !sharing) {
+                sharing = true
+                scope.launch {
+                    try {
+                        shareVideo(context, ShareCopy.create(context, item))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e("ShareCopy", "Preparing the shared video failed", e)
+                        Toast.makeText(context, "Couldn't prepare the video for sharing.", Toast.LENGTH_LONG).show()
+                    } finally {
+                        sharing = false
+                    }
+                }
+            }
             ActionItem(
                 Icons.Filled.CloudUpload,
                 if (posted == null) "Post to Mastodon" else "Post again",
@@ -171,6 +225,7 @@ fun VideoActions(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
+                    ShareCopy.delete(context, item)
                     library.delete(item)
                     onDeleted()
                 }) { Text("Delete") }

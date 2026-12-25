@@ -17,7 +17,8 @@ A Vine-style video camera for Mastodon: hold the big red button to record, let g
 - Square videos, so portrait and landscape snippets mix freely.
 - Videos of up to 7 seconds by default, adjustable from 1 second to 7 minutes.
 - Unfinished recordings survive closing the app.
-- Posts to Mastodon with caption, alt text, visibility and content warning; with normalised sound, or muted (plays as a loop).
+- Muted or with normalised sound, chosen per video for sharing and posting alike.
+- Posts to Mastodon with caption, alt text, visibility and content warning; muted videos play as a loop.
 - Camera filters, shown live and chosen per snippet.
 - Light and dark theme.
 - No Google Play Services, no tracking.

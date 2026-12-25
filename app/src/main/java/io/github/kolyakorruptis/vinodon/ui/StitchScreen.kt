@@ -52,7 +52,9 @@ fun StitchScreen(
             contentAlignment = Alignment.Center,
         ) {
             when (val s = state) {
-                is StitchState.Done -> LoopingVideo(s.item.video, Modifier.fillMaxSize())
+                is StitchState.Done -> LoopingVideo(
+                    s.item.video, library.current(s.item).muted, Modifier.fillMaxSize(),
+                )
                 is StitchState.Running -> CircularProgressIndicator(
                     progress = { s.progress },
                     modifier = Modifier.size(72.dp),
@@ -63,9 +65,7 @@ fun StitchScreen(
 
         val done = state as? StitchState.Done
         if (done != null) {
-            // From the library, which knows when it has been posted in the meantime.
-            val videos by library.videos.collectAsState()
-            val item = videos.find { it.id == done.item.id } ?: done.item
+            val item = library.current(done.item)
             VideoActions(
                 info = "Saved to Videos · ${formatDuration(item.durationMs)}",
                 item = item,
