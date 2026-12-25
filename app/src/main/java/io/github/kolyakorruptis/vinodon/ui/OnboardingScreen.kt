@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -98,12 +99,12 @@ private fun WelcomePage() {
         Spacer(Modifier.height(8.dp))
         Text(
             "Hold the red button to record, let go to pause.\nRecord as many snippets as you like.",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading), // lines of similar length
             textAlign = TextAlign.Center,
         )
         Text(
             "Vinodon puts them together into one square video, ready to post on Mastodon.",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
