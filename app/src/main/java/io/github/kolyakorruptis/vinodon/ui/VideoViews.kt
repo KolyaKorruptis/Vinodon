@@ -136,6 +136,9 @@ fun VideoActions(
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
     val posted = item.postUrl
+    // The main action stands out: posting the video or, once posted, opening the post.
+    val main = IconButtonDefaults.filledIconButtonColors()
+    val other = IconButtonDefaults.filledTonalIconButtonColors()
 
     Column(
         modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -148,11 +151,11 @@ fun VideoActions(
             ActionItem(
                 Icons.Filled.CloudUpload,
                 if (posted == null) "Post to Mastodon" else "Post again",
-                colors = IconButtonDefaults.filledIconButtonColors(),
+                colors = if (posted == null) main else other,
                 onClick = onPost,
             )
             if (posted != null) {
-                ActionItem(Icons.AutoMirrored.Filled.OpenInNew, "Open post") {
+                ActionItem(Icons.AutoMirrored.Filled.OpenInNew, "Open post", colors = main) {
                     openPost(context, posted, item.postNeedsLogin)
                 }
             }
