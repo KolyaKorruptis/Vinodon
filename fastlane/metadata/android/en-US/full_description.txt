@@ -1,0 +1,24 @@
+Hold the red button to record, let go to pause. Record as many snippets as you like, and Vinodon puts them together into one short video. Keep it, share it or post it straight to your Mastodon account.
+
+<b>Recording</b>
+
+* Switch between front and back camera, and pinch to zoom, using all the lenses your phone offers
+* Stabilized video where your phone supports it
+* Filters: VHS Glitch, Psychedelic Colors, Pixel, Black and White, Mirror and Fish Eye
+* Undo removes the last snippet
+* Up to 7 seconds by default, adjustable from 1 second to 7 minutes
+
+<b>Posting to Mastodon</b>
+
+* Text, alt text, content warning and visibility
+* Muted, so it plays in a loop like a GIF, or with sound at an even volume
+* Fitted to the size limit of your server
+* Works without a Mastodon account too, you can still share videos with any other app
+
+<b>Private by design</b>
+
+* No ads, no tracking
+* Videos stay on your phone until you share or post them
+* Connects only to the Mastodon server you choose
+
+Vinodon is free software under the GPL, version 3 or later. It is an independent app, not made or endorsed by Mastodon.
