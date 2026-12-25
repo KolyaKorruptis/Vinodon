@@ -6,7 +6,6 @@ import androidx.camera.compose.CameraXViewfinder
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -66,14 +65,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kolyakorruptis.vinodon.BuildConfig
-import io.github.kolyakorruptis.vinodon.R
 import io.github.kolyakorruptis.vinodon.RecordingLimit
 
 @Composable
@@ -120,7 +117,7 @@ fun RecordScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -128,7 +125,7 @@ fun RecordScreen(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(painterResource(R.drawable.wordmark), "Vinodon", Modifier.padding(start = 8.dp).height(34.dp))
+            Wordmark(Modifier.padding(start = 8.dp).height(34.dp))
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenVideos, enabled = !isRecording) {
                 Icon(Icons.Filled.VideoLibrary, "Videos")
@@ -235,7 +232,7 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
             .size(96.dp)
             // Dimmed when nothing more fits, e.g. after the maximum length was lowered.
             .alpha(if (full && !isRecording) 0.4f else 1f)
-            .border(4.dp, Color.White, CircleShape)
+            .border(4.dp, MaterialTheme.colorScheme.onBackground, CircleShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
@@ -254,6 +251,7 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
 @Composable
 private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long, modifier: Modifier) {
     val track = MaterialTheme.colorScheme.surfaceVariant
+    val background = MaterialTheme.colorScheme.background
     val usedMs = snippetMs.sum() + currentMs
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.weight(1f).height(10.dp).clip(CircleShape)) {
@@ -272,7 +270,7 @@ private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long,
                 )
                 x += w
                 // The mark after a finished snippet, where the next one starts.
-                if (!isCurrent) drawRect(Color.Black, Offset(x - gap, 0f), Size(gap, size.height))
+                if (!isCurrent) drawRect(background, Offset(x - gap, 0f), Size(gap, size.height))
             }
         }
         Spacer(Modifier.width(12.dp))

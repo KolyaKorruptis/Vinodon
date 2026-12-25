@@ -114,9 +114,7 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
         if (stack.last() == Screen.Stitch) home() else pop()
     }
 
-    // Recording and its result are always on black, like the viewfinder.
-    val alwaysDark = stack.last() == Screen.Record || stack.last() == Screen.Stitch
-    VinodonTheme(dark || alwaysDark) {
+    VinodonTheme(dark) {
         when (val screen = stack.last()) {
             Screen.Record -> RecordScreen(
                 onFinished = { push(Screen.Stitch) },

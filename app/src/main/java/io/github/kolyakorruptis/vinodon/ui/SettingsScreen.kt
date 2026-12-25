@@ -114,11 +114,6 @@ private fun ThemeSetting(app: VinodonApp) {
                 ) { Text(choice.label) }
             }
         }
-        Text(
-            "The recording screen is always dark.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
