@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -129,13 +128,7 @@ fun RecordScreen(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Image(
-                painterResource(R.drawable.wordmark),
-                "Vinodon",
-                // Raised so that the lettering, not the circle, is level with the icons: its small
-                // letters sit low, which makes an exactly centred logo look too low.
-                Modifier.padding(start = 8.dp).offset(y = (-2).dp).height(34.dp),
-            )
+            Image(painterResource(R.drawable.wordmark), "Vinodon", Modifier.padding(start = 8.dp).height(34.dp))
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenVideos, enabled = !isRecording) {
                 Icon(Icons.Filled.VideoLibrary, "Videos")
