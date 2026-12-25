@@ -134,6 +134,8 @@ fun RecordScreen(
                     contentScale = ContentScale.Crop,
                 )
             }
+            // On top of the preview, so it neither resizes it nor ends up in the video.
+            if (isRecording) Box(Modifier.fillMaxSize().border(5.dp, RecordRed))
         }
 
         SnippetProgress(
