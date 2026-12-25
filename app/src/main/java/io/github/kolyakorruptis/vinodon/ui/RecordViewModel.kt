@@ -3,7 +3,6 @@ package io.github.kolyakorruptis.vinodon.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.VinodonApp
 import io.github.kolyakorruptis.vinodon.camera.VideoCamera
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -15,6 +14,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     private val vinodon = app as VinodonApp
     val camera = VideoCamera(app)
     val session = vinodon.session
+    val maxTotalMs = vinodon.settings.maxTotalMs
     private val stitcher = vinodon.stitcher
 
     /** Emits when stitching has started, so the screen can move on. */
@@ -27,7 +27,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
         // At the maximum total length, stop and finish automatically.
         viewModelScope.launch {
             camera.currentMs.collect { current ->
-                if (camera.isRecording.value && session.totalMs + current >= Config.MAX_TOTAL_MS) {
+                if (camera.isRecording.value && session.totalMs + current >= maxTotalMs.value) {
                     finishWhenSaved = true
                     camera.stopRecording()
                 }
@@ -36,7 +36,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun press() {
-        if (session.totalMs >= Config.MAX_TOTAL_MS) return
+        if (session.totalMs >= maxTotalMs.value) return
         camera.startRecording(session.newSnippetFile()) { file ->
             session.add(file)
             if (finishWhenSaved) {

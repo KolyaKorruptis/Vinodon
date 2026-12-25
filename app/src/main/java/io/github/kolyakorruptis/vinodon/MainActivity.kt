@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -18,8 +19,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import io.github.kolyakorruptis.vinodon.ui.AccountScreen
+import io.github.kolyakorruptis.vinodon.ui.SettingsScreen
 import io.github.kolyakorruptis.vinodon.ui.OnboardingScreen
 import io.github.kolyakorruptis.vinodon.ui.PlayerScreen
 import io.github.kolyakorruptis.vinodon.ui.PostScreen
@@ -55,15 +54,17 @@ class MainActivity : ComponentActivity() {
         // Also after Android killed the app while the login page was open.
         if (savedInstanceState == null) handleLoginRedirect(intent)
         setContent {
-            VinodonTheme {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    val onboardingDone by app.settings.onboardingDone.collectAsState()
-                    if (onboardingDone) {
-                        CameraPermissionGate { VinodonNavigation(app) }
-                    } else {
-                        OnboardingScreen(app, onDone = app.settings::setOnboardingDone)
-                    }
-                }
+            val theme by app.settings.theme.collectAsState()
+            val dark = when (theme) {
+                ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+                ThemeChoice.LIGHT -> false
+                ThemeChoice.DARK -> true
+            }
+            val onboardingDone by app.settings.onboardingDone.collectAsState()
+            if (onboardingDone) {
+                CameraPermissionGate(dark) { VinodonNavigation(app, dark) }
+            } else {
+                VinodonTheme(dark) { OnboardingScreen(app, onDone = app.settings::setOnboardingDone) }
             }
         }
     }
@@ -90,13 +91,13 @@ private sealed interface Screen {
     data object Stitch : Screen
     data object Videos : Screen
     data class Player(val id: String) : Screen
-    data object Account : Screen
+    data object Settings : Screen
     data class Post(val id: String) : Screen
 }
 
 /** A tiny back stack; Record is always at the bottom. */
 @Composable
-private fun VinodonNavigation(app: VinodonApp) {
+private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
     var stack by remember { mutableStateOf(listOf<Screen>(Screen.Record)) }
     fun push(screen: Screen) { stack = stack + screen }
     fun pop() { stack = stack.dropLast(1) }
@@ -113,33 +114,37 @@ private fun VinodonNavigation(app: VinodonApp) {
         if (stack.last() == Screen.Stitch) home() else pop()
     }
 
-    when (val screen = stack.last()) {
-        Screen.Record -> RecordScreen(
-            onFinished = { push(Screen.Stitch) },
-            onOpenVideos = { push(Screen.Videos) },
-            onOpenAccount = { push(Screen.Account) },
-        )
-        Screen.Account -> AccountScreen(app, onBack = ::pop)
-        Screen.Stitch -> StitchScreen(
-            app.stitcher, app.library,
-            onRecordNew = ::home,
-            onOpenVideos = ::videos,
-            onPost = { push(Screen.Post(it)) },
-        )
-        is Screen.Post -> {
-            val item = app.library.find(screen.id)
-            if (item == null) pop() else PostScreen(item, app, onBack = {
-                app.uploader.reset()
-                pop()
-            })
-        }
-        Screen.Videos -> VideosScreen(app.library, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
-        is Screen.Player -> {
-            val item = app.library.find(screen.id)
-            if (item == null) {
-                pop()
-            } else {
-                PlayerScreen(item, app.library, onBack = ::pop, onOpenVideos = ::videos, onPost = { push(Screen.Post(item.id)) })
+    // Recording and its result are always on black, like the viewfinder.
+    val alwaysDark = stack.last() == Screen.Record || stack.last() == Screen.Stitch
+    VinodonTheme(dark || alwaysDark) {
+        when (val screen = stack.last()) {
+            Screen.Record -> RecordScreen(
+                onFinished = { push(Screen.Stitch) },
+                onOpenVideos = { push(Screen.Videos) },
+                onOpenSettings = { push(Screen.Settings) },
+            )
+            Screen.Settings -> SettingsScreen(app, onBack = ::pop)
+            Screen.Stitch -> StitchScreen(
+                app.stitcher, app.library,
+                onRecordNew = ::home,
+                onOpenVideos = ::videos,
+                onPost = { push(Screen.Post(it)) },
+            )
+            is Screen.Post -> {
+                val item = app.library.find(screen.id)
+                if (item == null) pop() else PostScreen(item, app, onBack = {
+                    app.uploader.reset()
+                    pop()
+                })
+            }
+            Screen.Videos -> VideosScreen(app.library, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
+            is Screen.Player -> {
+                val item = app.library.find(screen.id)
+                if (item == null) {
+                    pop()
+                } else {
+                    PlayerScreen(item, app.library, onBack = ::pop, onOpenVideos = ::videos, onPost = { push(Screen.Post(item.id)) })
+                }
             }
         }
     }
@@ -147,7 +152,7 @@ private fun VinodonNavigation(app: VinodonApp) {
 
 /** Asks for camera and microphone; the microphone is optional (videos are then silent). */
 @Composable
-private fun CameraPermissionGate(content: @Composable () -> Unit) {
+private fun CameraPermissionGate(dark: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
     fun cameraGranted() =
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
@@ -164,7 +169,7 @@ private fun CameraPermissionGate(content: @Composable () -> Unit) {
 
     if (granted) {
         content()
-    } else if (asked) {
+    } else if (asked) VinodonTheme(dark) {
         Column(
             Modifier.fillMaxSize().padding(32.dp),
             verticalArrangement = Arrangement.Center,

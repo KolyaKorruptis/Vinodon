@@ -52,7 +52,7 @@ fun VideosScreen(library: VideoLibrary, onBack: () -> Unit, onOpen: (VideoItem) 
     ) { padding ->
         if (videos.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No videos yet.\nRecord some snippets and tap Finish.", color = Color.Gray)
+                Text("No videos yet.\nRecord some snippets and tap Finish.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             LazyVerticalGrid(

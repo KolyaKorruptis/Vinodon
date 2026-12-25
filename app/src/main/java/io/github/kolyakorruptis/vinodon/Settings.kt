@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class ThemeChoice(val label: String) { SYSTEM("System"), LIGHT("Light"), DARK("Dark") }
+
 class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -18,6 +20,26 @@ class Settings(context: Context) {
         _onboardingDone.value = true
     }
 
+    private val _maxTotalMs = MutableStateFlow(prefs.getLong(KEY_MAX_TOTAL_MS, RecordingLimit.DEFAULT_MS))
+
+    /** Longest total recording for one video. */
+    val maxTotalMs: StateFlow<Long> = _maxTotalMs.asStateFlow()
+
+    fun setMaxTotalMs(ms: Long) {
+        prefs.edit { putLong(KEY_MAX_TOTAL_MS, ms) }
+        _maxTotalMs.value = ms
+    }
+
+    private val _theme = MutableStateFlow(
+        ThemeChoice.entries.firstOrNull { it.name == prefs.getString(KEY_THEME, null) } ?: ThemeChoice.DARK
+    )
+    val theme: StateFlow<ThemeChoice> = _theme.asStateFlow()
+
+    fun setTheme(choice: ThemeChoice) {
+        prefs.edit { putString(KEY_THEME, choice.name) }
+        _theme.value = choice
+    }
+
     /** The visibility chosen for the last post, offered again next time. */
     var lastVisibility: Visibility
         get() = Visibility.entries.firstOrNull { it.name == prefs.getString(KEY_VISIBILITY, null) } ?: Visibility.PUBLIC
@@ -26,5 +48,7 @@ class Settings(context: Context) {
     private companion object {
         const val KEY_ONBOARDING_DONE = "onboarding_done"
         const val KEY_VISIBILITY = "last_visibility"
+        const val KEY_MAX_TOTAL_MS = "max_total_ms"
+        const val KEY_THEME = "theme"
     }
 }

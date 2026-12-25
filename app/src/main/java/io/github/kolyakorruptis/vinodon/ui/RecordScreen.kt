@@ -24,13 +24,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,10 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -63,13 +64,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kolyakorruptis.vinodon.BuildConfig
-import io.github.kolyakorruptis.vinodon.Config
+import io.github.kolyakorruptis.vinodon.RecordingLimit
 
 @Composable
 fun RecordScreen(
     onFinished: () -> Unit,
     onOpenVideos: () -> Unit,
-    onOpenAccount: () -> Unit,
+    onOpenSettings: () -> Unit,
     vm: RecordViewModel = viewModel(),
 ) {
     val owner = LocalLifecycleOwner.current
@@ -78,6 +79,7 @@ fun RecordScreen(
     val isRecording by vm.camera.isRecording.collectAsState()
     val currentMs by vm.camera.currentMs.collectAsState()
     val snippets by vm.session.snippets.collectAsState()
+    val maxMs by vm.maxTotalMs.collectAsState()
     val diagnostics by vm.camera.diagnostics.collectAsState()
 
     LaunchedEffect(lensFacing) { vm.camera.bind(owner) }
@@ -104,8 +106,8 @@ fun RecordScreen(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
             )
-            IconButton(onClick = onOpenAccount, enabled = !isRecording) {
-                Icon(Icons.Filled.AccountCircle, "Mastodon account")
+            IconButton(onClick = onOpenSettings, enabled = !isRecording) {
+                Icon(Icons.Filled.Settings, "Settings")
             }
             IconButton(onClick = onOpenVideos, enabled = !isRecording) {
                 Icon(Icons.Filled.VideoLibrary, "Videos")
@@ -141,7 +143,8 @@ fun RecordScreen(
         SnippetProgress(
             snippetMs = snippets.map { it.durationMs },
             currentMs = if (isRecording) currentMs else 0,
-            modifier = Modifier.fillMaxWidth().height(6.dp),
+            maxMs = maxMs,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
 
         Row(
@@ -152,7 +155,7 @@ fun RecordScreen(
             IconButton(onClick = vm::undo, enabled = snippets.isNotEmpty() && !isRecording) {
                 Icon(Icons.AutoMirrored.Filled.Undo, "Undo last snippet", Modifier.rotate(iconAngle))
             }
-            RecordButton(isRecording, onPress = vm::press, onRelease = vm::release)
+            RecordButton(isRecording, full = snippets.sumOf { it.durationMs } >= maxMs, onPress = vm::press, onRelease = vm::release)
             IconButton(onClick = vm.camera::flip, enabled = !isRecording) {
                 Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle))
             }
@@ -173,12 +176,14 @@ fun RecordScreen(
 
 /** The big red button: records while it is held down. */
 @Composable
-private fun RecordButton(isRecording: Boolean, onPress: () -> Unit, onRelease: () -> Unit) {
+private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Unit, onRelease: () -> Unit) {
     val inner by animateDpAsState(if (isRecording) 40.dp else 72.dp, label = "recordInner")
     val corner by animateDpAsState(if (isRecording) 10.dp else 36.dp, label = "recordCorner")
     Box(
         Modifier
             .size(96.dp)
+            // Dimmed when nothing more fits, e.g. after the maximum length was lowered.
+            .alpha(if (full && !isRecording) 0.4f else 1f)
             .border(4.dp, Color.White, CircleShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -194,27 +199,37 @@ private fun RecordButton(isRecording: Boolean, onPress: () -> Unit, onRelease: (
     }
 }
 
-/** Used share of the maximum length, one segment per snippet, with gaps as snippet marks. */
+/** Recorded share of the maximum length: one segment per snippet, and the time next to it. */
 @Composable
-private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, modifier: Modifier) {
+private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long, modifier: Modifier) {
     val track = MaterialTheme.colorScheme.surfaceVariant
-    Canvas(modifier) {
-        drawRect(track)
-        val pxPerMs = size.width / Config.MAX_TOTAL_MS
-        val gap = 2.dp.toPx()
-        var x = 0f
-        for ((index, ms) in (snippetMs + currentMs).withIndex()) {
-            val w = ms * pxPerMs
-            if (w <= 0f) continue
-            val isCurrent = index == snippetMs.size
-            drawRoundRect(
-                color = if (isCurrent) RecordRed.copy(alpha = 0.6f) else RecordRed,
-                topLeft = Offset(x, 0f),
-                size = Size((w - gap).coerceAtLeast(1f), size.height),
-                cornerRadius = CornerRadius(1.dp.toPx()),
-            )
-            x += w
+    val usedMs = snippetMs.sum() + currentMs
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.weight(1f).height(10.dp).clip(CircleShape)) {
+            drawRect(track)
+            val pxPerMs = size.width / maxMs
+            val gap = 2.dp.toPx()
+            var x = 0f
+            for ((index, ms) in (snippetMs + currentMs).withIndex()) {
+                val w = ms * pxPerMs
+                if (w <= 0f) continue
+                val isCurrent = index == snippetMs.size
+                drawRect(
+                    color = if (isCurrent) RecordRedBright else RecordRed,
+                    topLeft = Offset(x, 0f),
+                    size = Size(w, size.height),
+                )
+                x += w
+                // The mark after a finished snippet, where the next one starts.
+                if (!isCurrent) drawRect(Color.Black, Offset(x - gap, 0f), Size(gap, size.height))
+            }
         }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            RecordingLimit.progressLabel(usedMs, maxMs),
+            // Equally wide digits, so the text doesn't jitter while counting.
+            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+        )
     }
 }
 
