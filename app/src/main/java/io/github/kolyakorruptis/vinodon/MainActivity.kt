@@ -126,6 +126,7 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
                 app.stitcher, app.library,
                 onRecordNew = ::home,
                 onOpenVideos = ::videos,
+                onOpenSettings = { push(Screen.Settings) },
                 onPost = { push(Screen.Post(it)) },
             )
             is Screen.Post -> {

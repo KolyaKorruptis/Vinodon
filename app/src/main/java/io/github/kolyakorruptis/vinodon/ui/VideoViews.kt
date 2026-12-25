@@ -15,6 +15,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalIconButton
@@ -114,22 +117,31 @@ fun formatDuration(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
-/** The actions offered wherever a single video is shown: after stitching and in the player. */
+/** The actions for a single video, after stitching and in the player; [onPost] and [onOpenVideos] only where given. */
 @Composable
 fun VideoActions(
     item: VideoItem,
     library: VideoLibrary,
-    onOpenVideos: () -> Unit,
     onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
+    onPost: (() -> Unit)? = null,
+    onOpenVideos: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
 
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally)) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (onPost == null) 40.dp else 24.dp, Alignment.CenterHorizontally)) {
         ActionItem(Icons.Filled.Share, "Share") { shareVideo(context, item.video) }
+        if (onPost != null) {
+            ActionItem(
+                Icons.Filled.CloudUpload,
+                "Post to Mastodon",
+                colors = IconButtonDefaults.filledIconButtonColors(),
+                onClick = onPost,
+            )
+        }
         ActionItem(Icons.Filled.Delete, "Delete") { confirmDelete = true }
-        ActionItem(Icons.Filled.VideoLibrary, "All videos", onClick = onOpenVideos)
+        if (onOpenVideos != null) ActionItem(Icons.Filled.VideoLibrary, "All videos", onClick = onOpenVideos)
     }
 
     if (confirmDelete) {
@@ -158,10 +170,11 @@ fun ActionItem(
     enabled: Boolean = true,
     iconModifier: Modifier = Modifier,
     size: Dp = 56.dp,
+    colors: IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(),
     onClick: () -> Unit,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size), enabled = enabled) {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size), enabled = enabled, colors = colors) {
             Icon(icon, contentDescription = label, modifier = iconModifier)
         }
         Spacer(Modifier.height(6.dp))

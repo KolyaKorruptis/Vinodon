@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,14 @@ fun TopBar(onHome: (() -> Unit)?, end: @Composable RowScope.() -> Unit = {}) {
         )
     }
 }
+
+/** [TopBar] with Videos and Settings at the right: on the recording screen and on its result. */
+@Composable
+fun MainTopBar(onHome: (() -> Unit)?, enabled: Boolean, onOpenVideos: () -> Unit, onOpenSettings: () -> Unit) =
+    TopBar(onHome) {
+        IconButton(onClick = onOpenVideos, enabled = enabled) { Icon(Icons.Filled.VideoLibrary, "Videos") }
+        IconButton(onClick = onOpenSettings, enabled = enabled) { Icon(Icons.Filled.Settings, "Settings") }
+    }
 
 /** [TopBar] with "← title" at the right; arrow and title together are the back button. */
 @Composable

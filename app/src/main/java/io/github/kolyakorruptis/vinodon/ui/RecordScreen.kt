@@ -31,12 +31,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -119,14 +116,7 @@ fun RecordScreen(
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
     ) {
-        TopBar(onHome = null) {
-            IconButton(onClick = onOpenVideos, enabled = !isRecording) {
-                Icon(Icons.Filled.VideoLibrary, "Videos")
-            }
-            IconButton(onClick = onOpenSettings, enabled = !isRecording) {
-                Icon(Icons.Filled.Settings, "Settings")
-            }
-        }
+        MainTopBar(onHome = null, enabled = !isRecording, onOpenVideos = onOpenVideos, onOpenSettings = onOpenSettings)
 
         Box(
             Modifier
