@@ -15,15 +15,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,18 +32,12 @@ import androidx.compose.ui.unit.dp
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VideosScreen(library: VideoLibrary, onBack: () -> Unit, onOpen: (VideoItem) -> Unit) {
+fun VideosScreen(library: VideoLibrary, onHome: () -> Unit, onBack: () -> Unit, onOpen: (VideoItem) -> Unit) {
     val videos by library.videos.collectAsState()
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Videos") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-                },
-            )
+            BackTopBar("Videos", onHome, onBack)
         },
     ) { padding ->
         if (videos.isEmpty()) {

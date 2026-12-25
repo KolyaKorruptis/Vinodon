@@ -121,7 +121,7 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
                 onOpenVideos = { push(Screen.Videos) },
                 onOpenSettings = { push(Screen.Settings) },
             )
-            Screen.Settings -> SettingsScreen(app, onBack = ::pop)
+            Screen.Settings -> SettingsScreen(app, onHome = ::home, onBack = ::pop)
             Screen.Stitch -> StitchScreen(
                 app.stitcher, app.library,
                 onRecordNew = ::home,
@@ -130,18 +130,31 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
             )
             is Screen.Post -> {
                 val item = app.library.find(screen.id)
-                if (item == null) pop() else PostScreen(item, app, onBack = {
-                    app.uploader.reset()
-                    pop()
-                })
+                if (item == null) pop() else PostScreen(
+                    item, app,
+                    onHome = {
+                        app.uploader.reset()
+                        home()
+                    },
+                    onBack = {
+                        app.uploader.reset()
+                        pop()
+                    },
+                )
             }
-            Screen.Videos -> VideosScreen(app.library, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
+            Screen.Videos -> VideosScreen(app.library, onHome = ::home, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
             is Screen.Player -> {
                 val item = app.library.find(screen.id)
                 if (item == null) {
                     pop()
                 } else {
-                    PlayerScreen(item, app.library, onBack = ::pop, onOpenVideos = ::videos, onPost = { push(Screen.Post(item.id)) })
+                    PlayerScreen(
+                        item, app.library,
+                        onHome = ::home,
+                        onBack = ::pop,
+                        onOpenVideos = ::videos,
+                        onPost = { push(Screen.Post(item.id)) },
+                    )
                 }
             }
         }
