@@ -5,39 +5,41 @@ import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -52,9 +54,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.compose.ContentFrame
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
+import io.github.kolyakorruptis.vinodon.mastodon.openPost
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** Plays [file] in a loop, Vine style. Tap to pause or resume; pauses while the app is in the background. */
 @Composable
@@ -117,31 +120,44 @@ fun formatDuration(ms: Long): String {
     return "%d:%02d".format(s / 60, s % 60)
 }
 
-/** The actions for a single video, after stitching and in the player; [onPost] and [onOpenVideos] only where given. */
+/**
+ * What is below a single video, after stitching and in the player: a line about it, and one row of
+ * actions. A posted video can also be opened on Mastodon.
+ */
 @Composable
 fun VideoActions(
+    info: String,
     item: VideoItem,
     library: VideoLibrary,
+    onPost: () -> Unit,
     onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
-    onPost: (() -> Unit)? = null,
-    onOpenVideos: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var confirmDelete by remember { mutableStateOf(false) }
+    val posted = item.postUrl
 
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (onPost == null) 40.dp else 24.dp, Alignment.CenterHorizontally)) {
-        ActionItem(Icons.Filled.Share, "Share") { shareVideo(context, item.video) }
-        if (onPost != null) {
+    Column(
+        modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(info, style = MaterialTheme.typography.bodyLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (posted == null) 24.dp else 20.dp)) {
+            ActionItem(Icons.Filled.Share, "Share") { shareVideo(context, item.video) }
             ActionItem(
                 Icons.Filled.CloudUpload,
-                "Post to Mastodon",
+                if (posted == null) "Post to Mastodon" else "Post again",
                 colors = IconButtonDefaults.filledIconButtonColors(),
                 onClick = onPost,
             )
+            if (posted != null) {
+                ActionItem(Icons.AutoMirrored.Filled.OpenInNew, "Open post") {
+                    openPost(context, posted, item.postNeedsLogin)
+                }
+            }
+            ActionItem(Icons.Filled.Delete, "Delete") { confirmDelete = true }
         }
-        ActionItem(Icons.Filled.Delete, "Delete") { confirmDelete = true }
-        if (onOpenVideos != null) ActionItem(Icons.Filled.VideoLibrary, "All videos", onClick = onOpenVideos)
     }
 
     if (confirmDelete) {

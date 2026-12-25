@@ -153,7 +153,6 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
                         item, app.library,
                         onHome = ::home,
                         onBack = ::pop,
-                        onOpenVideos = ::videos,
                         onPost = { push(Screen.Post(item.id)) },
                     )
                 }

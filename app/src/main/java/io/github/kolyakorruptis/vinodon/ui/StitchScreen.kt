@@ -61,6 +61,22 @@ fun StitchScreen(
             }
         }
 
+        val done = state as? StitchState.Done
+        if (done != null) {
+            // From the library, which knows when it has been posted in the meantime.
+            val videos by library.videos.collectAsState()
+            val item = videos.find { it.id == done.item.id } ?: done.item
+            VideoActions(
+                info = "Saved to Videos · ${formatDuration(item.durationMs)}",
+                item = item,
+                library = library,
+                onPost = { onPost(item.id) },
+                onDeleted = onRecordNew,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+            return@Column
+        }
+
         Column(
             Modifier.fillMaxWidth().weight(1f).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
@@ -71,19 +87,7 @@ fun StitchScreen(
                     "Putting your video together… ${(s.progress * 100).toInt()} %",
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                is StitchState.Done -> {
-                    Text(
-                        "Saved to Videos · ${formatDuration(s.item.durationMs)}",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    VideoActions(
-                        item = s.item,
-                        library = library,
-                        onPost = { onPost(s.item.id) },
-                        onDeleted = onRecordNew,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                is StitchState.Done -> Unit // above
                 is StitchState.Failed -> {
                     Text(
                         "Couldn't put the video together.\nYour snippets are still there.",
