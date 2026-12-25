@@ -2,18 +2,21 @@ package io.github.kolyakorruptis.vinodon.session
 
 import android.media.MediaMetadataRetriever
 import android.util.Log
+import io.github.kolyakorruptis.vinodon.filter.Filter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 
-class Snippet(val file: File, val durationMs: Long)
+class Snippet(val file: File, val durationMs: Long) {
+    val filter: Filter get() = Filter.of(file)
+}
 
 /**
  * The unfinished recording: one MP4 per press of the record button, in [dir].
  *
  * The folder is the whole state. File names are creation timestamps, so sorting by name gives
- * the recording order, and each MP4 carries its own duration and rotation. A file the app was
+ * the recording order; they also name the snippet's filter. Each MP4 carries its own duration and rotation. A file the app was
  * killed in the middle of writing has no readable duration and is dropped on the next start.
  */
 class Session(private val dir: File) {
@@ -23,9 +26,9 @@ class Session(private val dir: File) {
 
     val totalMs: Long get() = _snippets.value.sumOf { it.durationMs }
 
-    fun newSnippetFile(): File {
+    fun newSnippetFile(filter: Filter): File {
         dir.mkdirs()
-        return File(dir, "snippet-${System.currentTimeMillis()}.mp4")
+        return File(dir, filter.snippetName(System.currentTimeMillis()))
     }
 
     /** Adds a finished recording, or deletes it if it holds no usable video. */

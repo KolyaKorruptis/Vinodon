@@ -36,6 +36,8 @@ import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
+import io.github.kolyakorruptis.vinodon.filter.Filter
+import io.github.kolyakorruptis.vinodon.filter.PreviewFilter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +69,12 @@ class VideoCamera(private val context: Context) {
 
     private val _lensFacing = MutableStateFlow(CameraSelector.LENS_FACING_BACK)
     val lensFacing: StateFlow<Int> = _lensFacing.asStateFlow()
+
+    /** The filter shown in the preview; recordings themselves stay unfiltered, see [Filter]. */
+    private val _filter = MutableStateFlow(Filter.NONE)
+    val filter: StateFlow<Filter> = _filter.asStateFlow()
+    private var previewFilter: PreviewFilter? = null
+    private var boundLens: Int? = null
 
     private val _isRecording = MutableStateFlow(false)
     val isRecording: StateFlow<Boolean> = _isRecording.asStateFlow()
@@ -141,7 +149,17 @@ class VideoCamera(private val context: Context) {
             preview.setSurfaceProvider(mainExecutor) { request -> _surfaceRequest.value = request }
         }
 
+        // Without a filter, the preview comes straight from the camera.
+        val effect = _filter.value.takeIf { it != Filter.NONE }?.let { filter ->
+            val processor = previewFilter ?: PreviewFilter(onError = ::onFilterError).also { previewFilter = it }
+            processor.filter = filter
+            processor.effect
+        }
+        // Switching a filter on or off binds again; that must not change the zoom.
+        val zoomBefore = camera?.cameraInfo?.zoomState?.value?.zoomRatio.takeIf { boundLens == _lensFacing.value }
+
         val config = SessionConfig.Builder(preview, video).apply {
+            if (effect != null) addEffect(effect)
             if (useFeatureGroup) {
                 // Order = priority: CameraX drops trailing features first. Both stabilization
                 // kinds share one feature type, so at most one of them is chosen.
@@ -162,6 +180,8 @@ class VideoCamera(private val context: Context) {
         p.unbindAll()
         camera = p.bindToLifecycle(owner, selector, config)
         videoCapture = video
+        boundLens = _lensFacing.value
+        if (zoomBefore != null) camera?.cameraControl?.setZoomRatio(zoomBefore)
 
         val zoom = camera?.cameraInfo?.zoomState?.value
         bindInfo = buildString {
@@ -190,6 +210,25 @@ class VideoCamera(private val context: Context) {
             CameraSelector.LENS_FACING_BACK
         }
         // RecordScreen rebinds when lensFacing changes.
+    }
+
+    fun setFilter(filter: Filter) {
+        if (recording != null) return
+        _filter.value = filter
+        if (filter != Filter.NONE) previewFilter?.filter = filter
+        // RecordScreen rebinds when a filter is switched on or off.
+    }
+
+    private fun onFilterError(e: Throwable) {
+        Log.e(TAG, "Preview filter failed", e)
+        mainExecutor.execute { _filter.value = Filter.NONE }
+    }
+
+    /** When the recording screen is gone for good. */
+    fun release() {
+        provider?.unbindAll()
+        previewFilter?.release()
+        previewFilter = null
     }
 
     fun zoomBy(factor: Float) {

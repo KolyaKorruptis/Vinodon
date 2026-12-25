@@ -55,10 +55,20 @@ fun TopBar(onHome: (() -> Unit)?, end: @Composable RowScope.() -> Unit = {}) {
     }
 }
 
-/** [TopBar] with Videos and Settings at the right: on the recording screen and on its result. */
+/**
+ * [TopBar] with Videos and Settings at the right: on the recording screen and on its result.
+ * [extra] is left of them.
+ */
 @Composable
-fun MainTopBar(onHome: (() -> Unit)?, enabled: Boolean, onOpenVideos: () -> Unit, onOpenSettings: () -> Unit) =
+fun MainTopBar(
+    onHome: (() -> Unit)?,
+    enabled: Boolean,
+    onOpenVideos: () -> Unit,
+    onOpenSettings: () -> Unit,
+    extra: @Composable () -> Unit = {},
+) =
     TopBar(onHome) {
+        extra()
         IconButton(onClick = onOpenVideos, enabled = enabled) { Icon(Icons.Filled.VideoLibrary, "Videos") }
         IconButton(onClick = onOpenSettings, enabled = enabled) { Icon(Icons.Filled.Settings, "Settings") }
     }

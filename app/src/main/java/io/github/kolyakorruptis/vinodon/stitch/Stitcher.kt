@@ -18,11 +18,14 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import io.github.kolyakorruptis.vinodon.Config
+import io.github.kolyakorruptis.vinodon.filter.Filter
+import io.github.kolyakorruptis.vinodon.filter.VideoFilter
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
 import io.github.kolyakorruptis.vinodon.media.AudioAnalysis
 import io.github.kolyakorruptis.vinodon.media.LevellingAudioProcessor
 import io.github.kolyakorruptis.vinodon.media.videoEncoderFactory
+import io.github.kolyakorruptis.vinodon.session.Snippet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,6 +50,8 @@ sealed interface StitchState {
  * re-encodes: snippets from different cameras and orientations can't be joined losslessly.
  * Output: H.264 High in standard colour range + AAC, which Mastodon accepts without converting it again.
  *
+ * Each snippet gets the filter that was on while it was recorded.
+ *
  * The sound of each snippet is levelled on its own first (measured, then brought to the same
  * loudness with a limiter guarding the peaks), so the volume doesn't jump between snippets.
  */
@@ -63,24 +68,25 @@ class Stitcher(
     private var transformer: Transformer? = null
 
     /** Must be called on the main thread. [onSuccess] runs once the video is in the library. */
-    fun start(snippets: List<File>, onSuccess: () -> Unit) {
+    fun start(snippets: List<Snippet>, onSuccess: () -> Unit) {
         if (_state.value is StitchState.Running || snippets.isEmpty()) return
         _state.value = StitchState.Running(0f)
         scope.launch {
-            val gains = withContext(Dispatchers.IO) { snippets.map { AudioAnalysis.levellingGain(it) } }
+            val gains = withContext(Dispatchers.IO) { snippets.map { AudioAnalysis.levellingGain(it.file) } }
             Log.i(TAG, "Snippet gains: " + gains.joinToString { "%.2f".format(it) })
             export(snippets, gains, onSuccess)
         }
     }
 
-    private fun export(snippets: List<File>, gains: List<Float>, onSuccess: () -> Unit) {
+    private fun export(snippets: List<Snippet>, gains: List<Float>, onSuccess: () -> Unit) {
         val square = Presentation.createForWidthAndHeight(
             Config.OUTPUT_SIZE, Config.OUTPUT_SIZE, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
         )
-        val items = snippets.zip(gains).map { (file, gain) ->
+        val items = snippets.zip(gains).map { (snippet, gain) ->
+            val picture = if (snippet.filter == Filter.NONE) square else VideoFilter(snippet.filter, Config.OUTPUT_SIZE)
             val audio = if (gain != 1f) listOf(ToInt16PcmAudioProcessor(), LevellingAudioProcessor(gain)) else emptyList()
-            EditedMediaItem.Builder(MediaItem.fromUri(file.toURI().toString()))
-                .setEffects(Effects(audio, listOf(square)))
+            EditedMediaItem.Builder(MediaItem.fromUri(snippet.file.toURI().toString()))
+                .setEffects(Effects(audio, listOf(picture)))
                 .build()
         }
         // Declaring both track types makes Transformer fill snippets without sound (recorded

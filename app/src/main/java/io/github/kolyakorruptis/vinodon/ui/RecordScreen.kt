@@ -31,10 +31,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -68,6 +73,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kolyakorruptis.vinodon.BuildConfig
 import io.github.kolyakorruptis.vinodon.RecordingLimit
+import io.github.kolyakorruptis.vinodon.filter.Filter
 
 @Composable
 fun RecordScreen(
@@ -85,7 +91,8 @@ fun RecordScreen(
     val maxMs by vm.maxTotalMs.collectAsState()
     val diagnostics by vm.camera.diagnostics.collectAsState()
 
-    LaunchedEffect(lensFacing) { vm.camera.bind(owner) }
+    val filter by vm.camera.filter.collectAsState()
+    LaunchedEffect(lensFacing, filter != Filter.NONE) { vm.camera.bind(owner) }
     LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
 
     // The screen stays portrait; icons turn with the phone, and so does each recording.
@@ -116,7 +123,9 @@ fun RecordScreen(
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
     ) {
-        MainTopBar(onHome = null, enabled = !isRecording, onOpenVideos = onOpenVideos, onOpenSettings = onOpenSettings)
+        MainTopBar(onHome = null, enabled = !isRecording, onOpenVideos = onOpenVideos, onOpenSettings = onOpenSettings) {
+            FilterButton(filter, enabled = !isRecording, onSelect = vm.camera::setFilter)
+        }
 
         Box(
             Modifier
@@ -182,6 +191,33 @@ fun RecordScreen(
                 onRelease = vm::release,
             )
             ControlButton(Icons.Filled.Check, "Finish", iconAngle, hasSnippets) { confirmFinish = true }
+        }
+    }
+}
+
+/** Opens the list of filters; coloured while one is on. */
+@Composable
+private fun FilterButton(selected: Filter, enabled: Boolean, onSelect: (Filter) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, enabled = enabled) {
+            Icon(
+                Icons.Filled.PhotoFilter,
+                "Filters",
+                tint = if (selected != Filter.NONE && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Filter.entries.forEach { filter ->
+                DropdownMenuItem(
+                    text = { Text(filter.label) },
+                    leadingIcon = { if (filter == selected) Icon(Icons.Filled.Check, "Selected") },
+                    onClick = {
+                        open = false
+                        onSelect(filter)
+                    },
+                )
+            }
         }
     }
 }

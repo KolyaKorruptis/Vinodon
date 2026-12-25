@@ -37,7 +37,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
     fun press() {
         if (session.totalMs >= maxTotalMs.value) return
-        camera.startRecording(session.newSnippetFile()) { file ->
+        camera.startRecording(session.newSnippetFile(camera.filter.value)) { file ->
             session.add(file)
             if (finishWhenSaved) {
                 finishWhenSaved = false
@@ -54,11 +54,13 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
     fun finish() {
         if (camera.isRecording.value) return
-        val files = session.snippets.value.map { it.file }
-        if (files.isEmpty()) return
+        val snippets = session.snippets.value
+        if (snippets.isEmpty()) return
         // The snippets are only deleted once the video is safely in the library, and only
         // those that went into it.
-        stitcher.start(files) { session.remove(files) }
+        stitcher.start(snippets) { session.remove(snippets.map { it.file }) }
         _finished.tryEmit(Unit)
     }
+
+    override fun onCleared() = camera.release()
 }
