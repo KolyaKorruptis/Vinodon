@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,10 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.kolyakorruptis.vinodon.R
 import io.github.kolyakorruptis.vinodon.VinodonApp
 
 private const val PAGES = 3
@@ -91,9 +94,8 @@ fun OnboardingScreen(app: VinodonApp, onDone: () -> Unit) {
 @Composable
 private fun WelcomePage() {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(72.dp).clip(CircleShape).background(RecordRed))
+        Image(painterResource(R.drawable.wordmark), "Vinodon", Modifier.height(96.dp))
         Spacer(Modifier.height(8.dp))
-        Text("Vinodon", style = MaterialTheme.typography.displaySmall)
         Text(
             "Hold the red button to record, let go to pause.\nRecord as many snippets as you like.",
             style = MaterialTheme.typography.bodyLarge,

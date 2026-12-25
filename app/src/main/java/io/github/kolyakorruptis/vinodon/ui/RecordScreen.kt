@@ -6,6 +6,7 @@ import androidx.camera.compose.CameraXViewfinder
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -58,12 +59,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kolyakorruptis.vinodon.BuildConfig
+import io.github.kolyakorruptis.vinodon.R
 import io.github.kolyakorruptis.vinodon.RecordingLimit
 
 @Composable
@@ -101,11 +104,8 @@ fun RecordScreen(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                "Vinodon",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(start = 8.dp).weight(1f),
-            )
+            Image(painterResource(R.drawable.wordmark), "Vinodon", Modifier.padding(start = 8.dp).height(44.dp))
+            Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenSettings, enabled = !isRecording) {
                 Icon(Icons.Filled.Settings, "Settings")
             }
