@@ -5,8 +5,6 @@ Hold the red button to record, let go to pause. Record as many snippets as you l
 * Switch between front and back camera, and pinch to zoom, using all the lenses your phone offers
 * Stabilized video where your phone supports it
 * Filters: VHS Glitch, Psychedelic Colors, Pixel, Black and White, Mirror and Fish Eye
-* Undo removes the last snippet
-* Up to 7 seconds by default, adjustable from 1 second to 7 minutes
 
 <b>Posting to Mastodon</b>
 
