@@ -53,9 +53,14 @@ enum class Filter(val id: String, val label: String, val glsl: String) {
             // The tape never runs quite straight.
             float shift = 0.004 * sin(p.y * 9.0 + uTime * 2.3) + 0.004 * (random(vec2(line, tick)) - 0.5);
 
-            // A band of bad tracking that wanders up the picture.
-            float bandY = fract(uTime * 0.27) * 2.6 - 1.3;
-            float band = 1.0 - smoothstep(0.0, 0.16, abs(p.y - bandY));
+            // Once in 9 seconds, a band of bad tracking runs up the picture: each time at another
+            // moment and with another height, unsteady, with a ragged edge.
+            float pass = floor(uTime / 9.0);
+            float start = 1.5 + 3.5 * random(vec2(pass, 11.0));
+            float bandY = (mod(uTime, 9.0) - start) * 1.1 - 1.3 + 0.05 * sin(uTime * 11.0);
+            float height = 0.07 + 0.10 * random(vec2(pass, 13.0));
+            float ragged = 0.08 * (random(vec2(line, tick + 3.0)) - 0.5);
+            float band = 1.0 - smoothstep(height * 0.3, height, abs(p.y - bandY + ragged));
             shift += band * (0.05 + 0.10 * (random(vec2(line, tick + 7.0)) - 0.5));
 
             // About twice a second, a few blocks of lines jump sideways for a moment.
@@ -79,13 +84,15 @@ enum class Filter(val id: String, val label: String, val glsl: String) {
                 chroma += (c - luma(c)) / 6.0;
             }
             // Red and blue drift apart.
-            float left = luma(source(q - vec2(0.018 + 0.05 * jump, 0.0)));
-            float right = luma(source(q + vec2(0.018 + 0.05 * jump, 0.0)));
-            vec3 color = vec3(mix(y, left, 0.7), y, mix(y, right, 0.7)) + chroma * 1.4;
+            float left = luma(source(q - vec2(0.026 + 0.06 * jump, 0.0)));
+            float right = luma(source(q + vec2(0.026 + 0.06 * jump, 0.0)));
+            vec3 color = vec3(mix(y, left, 0.8), y, mix(y, right, 0.8)) + chroma * 1.4;
 
-            // Snow, mostly in the bad band, and fine noise everywhere.
-            float speck = random(vec2(floor(p.x * 60.0), line) + tick);
-            color += step(1.0 - 0.22 * band - 0.25 * torn, speck) * 0.55;
+            // Dropouts, only in the bad band and the torn lines: thin streaks of different length
+            // with a bright start and a fading tail. And fine noise everywhere.
+            float along = p.x * (1.0 + 3.0 * random(vec2(line, tick + 17.0))) + 9.0 * random(vec2(line, tick));
+            float streak = step(0.62, random(vec2(line + 31.0 * floor(along), tick))) * pow(1.0 - fract(along), 4.0);
+            color += max(band, 0.8 * torn) * (0.75 * streak + 0.10 * (random(vec2(line, tick + 23.0)) - 0.4));
             color += 0.09 * (random(floor(p * 270.0) + tick) - 0.5);
 
             // Scan lines, washed-out blacks, darker corners.
