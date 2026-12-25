@@ -2,16 +2,20 @@
 
 A Vine-style video camera for Mastodon: hold the big red button to record, let go to pause, record as many snippets as you like. Vinodon stitches them into one square video that you can post to your Mastodon account.
 
-**Status:** early development, not usable yet.
+**Status:** works, but there is no release yet. For now you have to build it yourself.
 
-## Goals
+## Features
 
-- Opens straight into recording.
-- Great picture quality without fiddling: the phone's full camera (all lenses, pinch to zoom), stabilization where supported.
+- Opens straight into recording. Undo removes the last snippet, Finish puts the video together.
+- Uses the phone's full camera: all lenses, pinch to zoom, stabilization where supported.
 - Square videos, so portrait and landscape snippets mix freely.
+- Videos of up to 7 seconds by default, adjustable from 1 second to 7 minutes.
 - Unfinished recordings survive closing the app.
-- Post to Mastodon with caption, alt text, visibility and content warning; with normalised sound, or muted (plays as a loop).
+- Posts to Mastodon with caption, alt text, visibility and content warning; with normalised sound, or muted (plays as a loop).
+- Light and dark theme.
 - No Google Play Services, no tracking.
+
+Needs Android 8.0 or newer.
 
 ## Building
 
