@@ -28,4 +28,10 @@ Requires JDK 17 and the Android SDK (platform 36).
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE).
+Copyright 2026 KolyaKorruptis
+
+Vinodon is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
+
+SPDX-License-Identifier: GPL-3.0-or-later
