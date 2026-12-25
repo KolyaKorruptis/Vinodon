@@ -6,6 +6,7 @@ import androidx.camera.compose.CameraXViewfinder
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
@@ -162,7 +163,7 @@ fun RecordScreen(
             val hasPinched by vm.hasPinched.collectAsState()
             val shownZoom by vm.shownZoom.collectAsState()
             ZoomLabel(
-                text = shownZoom?.let { "%.1f×".format(it) } ?: "Pinch to zoom".takeIf { !hasPinched && !isRecording },
+                text = shownZoom?.let { "%.1f×".format(it) } ?: PINCH_HINT.takeIf { !hasPinched && !isRecording },
                 Modifier.align(Alignment.TopCenter).padding(12.dp),
             )
             // It changes the picture, so it sits on the picture; gone while recording.
@@ -205,19 +206,21 @@ fun RecordScreen(
     }
 }
 
+private const val PINCH_HINT = "Pinch to zoom"
+
 /** On the preview: the zoom while pinching, or the hint that pinching zooms until it has been done once. */
 @Composable
 private fun ZoomLabel(text: String?, modifier: Modifier) {
     // Kept while fading out.
     var lastText by remember { mutableStateOf("") }
     if (text != null) lastText = text
-    AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut()) {
+    AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut(tween(150))) {
         Row(
             Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Pinch, null, Modifier.size(18.dp), tint = Color.White)
+            if (lastText == PINCH_HINT) Icon(Icons.Filled.Pinch, null, Modifier.size(18.dp), tint = Color.White)
             // Equally wide digits, so the label doesn't jitter.
             Text(lastText, color = Color.White, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
         }

@@ -65,7 +65,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
         vinodon.settings.setHasPinched()
         hideZoom?.cancel()
         hideZoom = viewModelScope.launch {
-            delay(1200)
+            delay(600)
             _shownZoom.value = null
         }
     }
