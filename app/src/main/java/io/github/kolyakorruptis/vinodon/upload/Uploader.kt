@@ -40,7 +40,7 @@ sealed interface UploadState {
     data class Uploading(val progress: Float) : UploadState
     data object Processing : UploadState
     data object Posting : UploadState
-    data class Done(val url: String) : UploadState
+    data class Done(val url: String, val needsLogin: Boolean) : UploadState
     /** [detail] is the server's own answer, shown smaller below the message. */
     data class Failed(val message: String, val detail: String? = null) : UploadState
 }
@@ -76,8 +76,8 @@ class Uploader(
             val temp = File(context.cacheDir, "upload.mp4")
             try {
                 val url = run(item, request, temp)
-                library.markPosted(item, url)
-                set(UploadState.Done(url))
+                library.markPosted(item, url, request.visibility.needsLogin)
+                set(UploadState.Done(url, request.visibility.needsLogin))
             } catch (e: MastodonException) {
                 Log.w(TAG, "Posting failed: ${e.message} ${e.detail.orEmpty()}", e)
                 set(UploadState.Failed(e.message ?: "Posting failed.", e.detail))

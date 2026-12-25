@@ -1,7 +1,5 @@
 package io.github.kolyakorruptis.vinodon.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +63,7 @@ import io.github.kolyakorruptis.vinodon.VinodonApp
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.mastodon.InstanceLimits
 import io.github.kolyakorruptis.vinodon.mastodon.Visibility
+import io.github.kolyakorruptis.vinodon.mastodon.openPost
 import io.github.kolyakorruptis.vinodon.upload.PostRequest
 import io.github.kolyakorruptis.vinodon.upload.UploadState
 import java.util.UUID
@@ -191,7 +190,7 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onBack: () -> Unit) {
 
             when (val s = state) {
                 is UploadState.Done -> PostedBox(s.url) {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s.url)))
+                    openPost(context, s.url, s.needsLogin)
                 }
                 UploadState.Idle, is UploadState.Failed -> {
                     if (s is UploadState.Failed) {

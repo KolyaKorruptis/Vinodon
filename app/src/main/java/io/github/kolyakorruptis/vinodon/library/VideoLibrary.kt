@@ -9,7 +9,13 @@ import org.json.JSONObject
 import java.io.File
 
 /** A finished, stitched video: a folder holding video.mp4, thumb.jpg and, once posted, post.json. */
-class VideoItem(val dir: File, val durationMs: Long, val postUrl: String? = null) {
+class VideoItem(
+    val dir: File,
+    val durationMs: Long,
+    val postUrl: String? = null,
+    /** The post isn't public, so its web page only shows when logged in. */
+    val postNeedsLogin: Boolean = false,
+) {
     val id: String get() = dir.name
     val video: File get() = File(dir, VIDEO)
     val thumbnail: File get() = File(dir, THUMB)
@@ -42,11 +48,11 @@ class VideoLibrary(private val root: File) {
     }
 
     /** Remembers where the video was posted (the latest post if posted more than once). */
-    fun markPosted(item: VideoItem, url: String) {
+    fun markPosted(item: VideoItem, url: String, needsLogin: Boolean) {
         File(item.dir, VideoItem.POST).writeText(
-            JSONObject().put("url", url).put("postedAt", System.currentTimeMillis()).toString()
+            JSONObject().put("url", url).put("needsLogin", needsLogin).put("postedAt", System.currentTimeMillis()).toString()
         )
-        val updated = VideoItem(item.dir, item.durationMs, url)
+        val updated = VideoItem(item.dir, item.durationMs, url, needsLogin)
         _videos.value = _videos.value.map { if (it.id == item.id) updated else it }
     }
 
@@ -69,7 +75,9 @@ class VideoLibrary(private val root: File) {
         return try {
             retriever.setDataSource(video.absolutePath)
             val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0
-            if (ms > 0) VideoItem(dir, ms, readPostUrl(dir)) else null
+            if (ms <= 0) return null
+            val post = readPost(dir)
+            VideoItem(dir, ms, post?.optString("url")?.ifEmpty { null }, post?.optBoolean("needsLogin") == true)
         } catch (e: RuntimeException) {
             null
         } finally {
@@ -77,8 +85,8 @@ class VideoLibrary(private val root: File) {
         }
     }
 
-    private fun readPostUrl(dir: File): String? = try {
-        File(dir, VideoItem.POST).takeIf { it.exists() }?.let { JSONObject(it.readText()).optString("url").ifEmpty { null } }
+    private fun readPost(dir: File): JSONObject? = try {
+        File(dir, VideoItem.POST).takeIf { it.exists() }?.let { JSONObject(it.readText()) }
     } catch (e: Exception) {
         null
     }

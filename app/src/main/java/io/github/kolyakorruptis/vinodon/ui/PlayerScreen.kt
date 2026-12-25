@@ -1,7 +1,5 @@
 package io.github.kolyakorruptis.vinodon.ui
 
-import android.content.Intent
-import android.net.Uri
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -27,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
+import io.github.kolyakorruptis.vinodon.mastodon.openPost
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -66,7 +65,7 @@ fun PlayerScreen(
                 val posted = item.postUrl
                 Button(onClick = onPost) { Text(if (posted == null) "Post to Mastodon" else "Post again") }
                 if (posted != null) {
-                    OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(posted))) }) {
+                    OutlinedButton(onClick = { openPost(context, posted, item.postNeedsLogin) }) {
                         Text("Open post")
                     }
                 }

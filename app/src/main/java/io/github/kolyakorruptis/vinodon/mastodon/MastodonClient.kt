@@ -54,6 +54,10 @@ enum class Visibility(val apiValue: String, val label: String, val description: 
     UNLISTED("unlisted", "Quiet public", "Anyone, but not in public timelines or trends"),
     PRIVATE("private", "Followers only", "Only your followers"),
     DIRECT("direct", "Mentions only", "Only people you @mention in the text"),
+    ;
+
+    /** Whether the web page of such a post only shows when logged in. */
+    val needsLogin: Boolean get() = this == PRIVATE || this == DIRECT
 }
 
 /** The few Mastodon API calls Vinodon needs. All calls run on the IO dispatcher. */
