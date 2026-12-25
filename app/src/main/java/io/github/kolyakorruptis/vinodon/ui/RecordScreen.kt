@@ -15,7 +15,6 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,8 +36,10 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,7 +54,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -166,6 +166,17 @@ fun RecordScreen(
                     modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
                 )
             }
+            // It changes the picture, so it sits on the picture; gone while recording.
+            if (!isRecording) {
+                FilledIconButton(
+                    onClick = vm.camera::flip,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(44.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.Black.copy(alpha = 0.5f),
+                        contentColor = Color.White,
+                    ),
+                ) { Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle)) }
+            }
             // On top of the preview, so it neither resizes it nor ends up in the video.
             if (isRecording) Box(Modifier.fillMaxSize().border(5.dp, RecordRed))
         }
@@ -177,52 +188,42 @@ fun RecordScreen(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
 
-        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-            // Room for Finish in the corner below the other controls; short screens put it in their row.
-            val roomy = maxHeight >= 220.dp
-            // As much space above as the label takes below, so the circles line up with the record button.
-            val besideRecord = Modifier.padding(top = 22.dp)
-            val canFinish = snippets.isNotEmpty() && !isRecording
-            Row(
-                Modifier.fillMaxWidth().align(if (roomy) BiasAlignment(0f, -0.35f) else Alignment.Center),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (!roomy) {
-                    ControlButton(Icons.Filled.Check, "Finish", iconAngle, canFinish, besideRecord, { confirmFinish = true })
-                }
-                ControlButton(Icons.AutoMirrored.Filled.Undo, "Undo", iconAngle, canFinish, besideRecord, vm::undo)
-                RecordButton(
-                    isRecording,
-                    full = snippets.sumOf { it.durationMs } >= maxMs,
-                    onPress = vm::press,
-                    onRelease = vm::release,
-                )
-                ControlButton(
-                    Icons.Filled.Cameraswitch, "Camera", iconAngle, !isRecording, besideRecord, vm.camera::flip,
-                )
-            }
-            if (roomy) {
-                // Away from the record button, so it isn't pressed by accident.
-                ControlButton(
-                    Icons.Filled.Check, "Finish", iconAngle, canFinish,
-                    Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp), { confirmFinish = true },
-                )
-            }
+        Row(
+            Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val hasSnippets = snippets.isNotEmpty() && !isRecording
+            ControlButton(Icons.AutoMirrored.Filled.Undo, "Undo", iconAngle, hasSnippets, vm::undo)
+            RecordButton(
+                isRecording,
+                full = snippets.sumOf { it.durationMs } >= maxMs,
+                onPress = vm::press,
+                onRelease = vm::release,
+            )
+            ControlButton(Icons.Filled.Check, "Finish", iconAngle, hasSnippets) { confirmFinish = true }
         }
     }
 }
 
-/** Undo, Camera and Finish: small round buttons with a label; the icon turns with the phone. */
+/** Undo and Finish: small round buttons with a label; the icon turns with the phone. */
 @Composable
 private fun ControlButton(
     icon: ImageVector,
     label: String,
     iconAngle: Float,
     enabled: Boolean,
-    modifier: Modifier,
     onClick: () -> Unit,
-) = ActionItem(icon, label, modifier, enabled, Modifier.rotate(iconAngle), size = 44.dp, onClick = onClick)
+) = ActionItem(
+    icon,
+    label,
+    // As much space above as the label takes below, so the circle lines up with the record button.
+    Modifier.padding(top = 22.dp),
+    enabled,
+    Modifier.rotate(iconAngle),
+    size = 44.dp,
+    onClick = onClick,
+)
 
 /** The big red button: records while it is held down. */
 @Composable
