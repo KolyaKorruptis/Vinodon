@@ -41,7 +41,8 @@ sealed interface UploadState {
     data object Processing : UploadState
     data object Posting : UploadState
     data class Done(val url: String) : UploadState
-    data class Failed(val message: String) : UploadState
+    /** [detail] is the server's own answer, shown smaller below the message. */
+    data class Failed(val message: String, val detail: String? = null) : UploadState
 }
 
 /** One post at a time; lives app-wide so it continues when you leave the Post screen. */
@@ -78,8 +79,8 @@ class Uploader(
                 library.markPosted(item, url)
                 set(UploadState.Done(url))
             } catch (e: MastodonException) {
-                Log.w(TAG, "Posting failed: ${e.message}", e)
-                set(UploadState.Failed(e.message ?: "Posting failed."))
+                Log.w(TAG, "Posting failed: ${e.message} ${e.detail.orEmpty()}", e)
+                set(UploadState.Failed(e.message ?: "Posting failed.", e.detail))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 Log.w(TAG, "Posting cancelled", e)
                 throw e
@@ -120,6 +121,7 @@ class Uploader(
         // 2. Upload, then wait while the server processes the video.
         set(UploadState.Uploading(0f))
         val mediaId = client.uploadMedia(account, temp, request.altText) { p -> set(UploadState.Uploading(p)) }
+        Log.i(TAG, "Uploaded media $mediaId: ${temp.length()} bytes, ${item.durationMs} ms")
         set(UploadState.Processing)
         val deadline = System.currentTimeMillis() + PROCESSING_TIMEOUT_MS
         while (!client.isMediaReady(account, mediaId)) {

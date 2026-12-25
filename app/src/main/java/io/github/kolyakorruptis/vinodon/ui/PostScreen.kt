@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -195,6 +196,16 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onBack: () -> Unit) {
                 UploadState.Idle, is UploadState.Failed -> {
                     if (s is UploadState.Failed) {
                         Text(s.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+                        s.detail?.let { detail ->
+                            // Selectable, so it can be copied into a bug report.
+                            SelectionContainer {
+                                Text(
+                                    detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                     Button(
                         onClick = {

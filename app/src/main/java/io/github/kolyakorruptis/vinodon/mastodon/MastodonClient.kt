@@ -18,8 +18,19 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** A Mastodon API error with a message fit to show. */
-class MastodonException(message: String, cause: Throwable? = null) : Exception(message, cause)
+/** A Mastodon API error with a message fit to show; [detail] is the server's own answer, if that helps. */
+class MastodonException(message: String, cause: Throwable? = null, val detail: String? = null) :
+    Exception(message, cause)
+
+/**
+ * The server took the upload but failed to process it. Mastodon words every such failure as a
+ * thumbnail error, so its answer is only the detail, kept verbatim for bug reports.
+ */
+fun processingFailed(instance: String, httpCode: Int, serverError: String?) = MastodonException(
+    "The server couldn't process this video.",
+    detail = if (serverError.isNullOrBlank()) "$instance answered: HTTP $httpCode"
+    else "$instance answered: \"$serverError\" (HTTP $httpCode)",
+)
 
 /** What the server says about its OAuth support (Mastodon 4.3+); null fields on older servers. */
 class OAuthServerInfo(val supportsPkce: Boolean, val supportsProfileScope: Boolean)
@@ -175,6 +186,12 @@ class MastodonClient {
         if (response.code == 206) {
             response.close()
             return@withContext false
+        }
+        if (response.code == 422) {
+            val error = response.use {
+                try { parse(it).optString("error") } catch (e: MastodonException) { null }
+            }
+            throw processingFailed(account.instance, 422, error)
         }
         val json = expectJson(response, "check the uploaded video")
         !json.isNull("url")
