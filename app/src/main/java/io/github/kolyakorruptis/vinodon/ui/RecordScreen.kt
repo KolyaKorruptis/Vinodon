@@ -225,17 +225,16 @@ private fun ControlButton(
     onClick = onClick,
 )
 
-/** The big red button: records while it is held down. */
+/** The big red button, like the logo: records while it is held down, and is then a smaller square. */
 @Composable
 private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Unit, onRelease: () -> Unit) {
-    val inner by animateDpAsState(if (isRecording) 40.dp else 72.dp, label = "recordInner")
-    val corner by animateDpAsState(if (isRecording) 10.dp else 36.dp, label = "recordCorner")
+    val inner by animateDpAsState(if (isRecording) 60.dp else 84.dp, label = "recordInner")
+    val corner by animateDpAsState(if (isRecording) 14.dp else 42.dp, label = "recordCorner")
     Box(
         Modifier
             .size(96.dp)
             // Dimmed when nothing more fits, e.g. after the maximum length was lowered.
             .alpha(if (full && !isRecording) 0.4f else 1f)
-            .border(4.dp, Color.White, CircleShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown()
@@ -246,7 +245,11 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
             },
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(inner).clip(RoundedCornerShape(corner)).background(RecordRed))
+        Image(
+            painterResource(R.drawable.logo_v),
+            "Record",
+            Modifier.size(inner).clip(RoundedCornerShape(corner)).background(RecordRed),
+        )
     }
 }
 
