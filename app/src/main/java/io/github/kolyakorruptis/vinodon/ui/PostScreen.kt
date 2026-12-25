@@ -1,5 +1,6 @@
 package io.github.kolyakorruptis.vinodon.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -41,6 +43,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -89,9 +92,31 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
     val length = text.text.length + (if (cwOn) cw.text.length else 0)
     val tooLong = length > limits.maxCharacters
 
+    // Leaving loses what was typed, so ask first; not once it is being posted.
+    val hasDraft = editable && listOf(text, altText, cw).any { it.text.isNotBlank() }
+    var confirmLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun leave(action: () -> Unit) {
+        if (hasDraft) confirmLeave = action else action()
+    }
+    BackHandler { leave(onBack) }
+    confirmLeave?.let { action ->
+        AlertDialog(
+            onDismissRequest = { confirmLeave = null },
+            title = { Text("Discard this post?") },
+            text = { Text("What you typed is lost. The video stays in Vinodon.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmLeave = null
+                    action()
+                }) { Text("Discard") }
+            },
+            dismissButton = { TextButton(onClick = { confirmLeave = null }) { Text("Keep writing") } },
+        )
+    }
+
     Scaffold(
         topBar = {
-            BackTopBar("Post to Mastodon", onHome, onBack)
+            BackTopBar("Post to Mastodon", onHome = { leave(onHome) }, onBack = { leave(onBack) })
         },
     ) { padding ->
         Column(
