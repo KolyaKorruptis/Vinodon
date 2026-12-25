@@ -82,7 +82,7 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
     var cwOn by rememberSaveable { mutableStateOf(false) }
     val cw = rememberTextFieldState()
     var visibility by rememberSaveable { mutableStateOf(app.settings.lastVisibility) }
-    var muted by rememberSaveable { mutableStateOf(false) }
+    var muted by rememberSaveable { mutableStateOf(true) }
     val idempotencyKey = rememberSaveable { UUID.randomUUID().toString() }
 
     val limits by produceState(InstanceLimits.DEFAULT, account) {
