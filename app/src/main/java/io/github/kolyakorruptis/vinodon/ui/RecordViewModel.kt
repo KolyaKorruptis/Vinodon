@@ -15,6 +15,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     val camera = VideoCamera(app)
     val session = vinodon.session
     val maxTotalMs = vinodon.settings.maxTotalMs
+    val hasPinched = vinodon.settings.hasPinched
     private val stitcher = vinodon.stitcher
 
     /** Emits when stitching has started, so the screen can move on. */
@@ -47,6 +48,13 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun release() = camera.stopRecording()
+
+    /** [factor] is 1 for a drag with one finger. */
+    fun pinch(factor: Float) {
+        if (factor == 1f) return
+        camera.zoomBy(factor)
+        vinodon.settings.setHasPinched()
+    }
 
     fun undo() {
         if (!camera.isRecording.value) session.undo()

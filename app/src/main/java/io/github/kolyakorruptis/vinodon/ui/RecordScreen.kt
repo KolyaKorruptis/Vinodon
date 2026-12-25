@@ -3,8 +3,11 @@ package io.github.kolyakorruptis.vinodon.ui
 import android.view.OrientationEventListener
 import android.view.Surface
 import androidx.camera.compose.CameraXViewfinder
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PhotoFilter
+import androidx.compose.material.icons.filled.Pinch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -140,7 +144,7 @@ fun RecordScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
-                            detectTransformGestures { _, _, zoom, _ -> vm.camera.zoomBy(zoom) }
+                            detectTransformGestures { _, _, zoom, _ -> vm.pinch(zoom) }
                         },
                     contentScale = ContentScale.Crop,
                 )
@@ -155,6 +159,8 @@ fun RecordScreen(
                     modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
                 )
             }
+            val hasPinched by vm.hasPinched.collectAsState()
+            PinchHint(visible = !hasPinched && !isRecording, Modifier.align(Alignment.TopCenter).padding(12.dp))
             // It changes the picture, so it sits on the picture; gone while recording.
             if (!isRecording) {
                 FilledIconButton(
@@ -191,6 +197,21 @@ fun RecordScreen(
                 onRelease = vm::release,
             )
             ControlButton(Icons.Filled.Check, "Finish", iconAngle, hasSnippets) { confirmFinish = true }
+        }
+    }
+}
+
+/** Tells that pinching zooms, until it has been done once. */
+@Composable
+private fun PinchHint(visible: Boolean, modifier: Modifier) {
+    AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) {
+        Row(
+            Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.Pinch, null, Modifier.size(18.dp), tint = Color.White)
+            Text("Pinch to zoom", color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

@@ -20,6 +20,16 @@ class Settings(context: Context) {
         _onboardingDone.value = true
     }
 
+    /** Whether the user has zoomed by pinching before, so the hint about it can go. */
+    private val _hasPinched = MutableStateFlow(prefs.getBoolean(KEY_HAS_PINCHED, false))
+    val hasPinched: StateFlow<Boolean> = _hasPinched.asStateFlow()
+
+    fun setHasPinched() {
+        if (_hasPinched.value) return
+        _hasPinched.value = true
+        prefs.edit { putBoolean(KEY_HAS_PINCHED, true) }
+    }
+
     private val _maxTotalMs = MutableStateFlow(prefs.getLong(KEY_MAX_TOTAL_MS, RecordingLimit.DEFAULT_MS))
 
     /** Longest total recording for one video. */
@@ -50,5 +60,6 @@ class Settings(context: Context) {
         const val KEY_VISIBILITY = "last_visibility"
         const val KEY_MAX_TOTAL_MS = "max_total_ms"
         const val KEY_THEME = "theme"
+        const val KEY_HAS_PINCHED = "has_pinched"
     }
 }
