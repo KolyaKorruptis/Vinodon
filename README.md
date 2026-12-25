@@ -2,8 +2,6 @@
 
 A Vine-style video camera for Mastodon: hold the big red button to record, let go to pause, record as many snippets as you like. Vinodon stitches them into one square video that you can post to your Mastodon account.
 
-**Download:** get the APK from the [latest release](https://github.com/KolyaKorruptis/Vinodon/releases/latest).
-
 <p>
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="19%" alt="Recording">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="19%" alt="The VHS Glitch filter">
@@ -25,6 +23,14 @@ A Vine-style video camera for Mastodon: hold the big red button to record, let g
 - No Google Play Services, no tracking.
 
 Needs Android 8.0 or newer.
+
+## Download
+
+Get the APK from the [latest release](https://github.com/KolyaKorruptis/Vinodon/releases/latest), or let Obtainium keep it up to date. If the button doesn't open Obtainium, add `https://github.com/KolyaKorruptis/Vinodon` in Obtainium by hand.
+
+<div align=center>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%7B%22id%22%3A%22io.github.kolyakorruptis.vinodon%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2FKolyaKorruptis%2FVinodon%22%2C%22author%22%3A%22KolyaKorruptis%22%2C%22name%22%3A%22Vinodon%22%2C%22additionalSettings%22%3A%22%7B%5C%22apkFilterRegEx%5C%22%3A%5C%22%5EVinodon-%5B0-9%5D.%2A%5B.%5Dapk%24%5C%22%2C%5C%22appName%5C%22%3A%5C%22Vinodon%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22KolyaKorruptis%5C%22%2C%5C%22about%5C%22%3A%5C%22Short%20videos%20for%20Mastodon.%5C%22%7D%22%7D"><img src="images/badge_obtainium.png" alt="Get it on Obtainium" width="31%"></a>
+</div>
 
 ## Building
 
