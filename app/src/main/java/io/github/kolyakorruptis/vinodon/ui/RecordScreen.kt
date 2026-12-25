@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -158,6 +159,8 @@ fun RecordScreen(
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             // Room for Finish in the corner below the other controls; short screens put it in their row.
             val roomy = maxHeight >= 220.dp
+            // As much space above as the label takes below, so the circles line up with the record button.
+            val besideRecord = Modifier.padding(top = 22.dp)
             val canFinish = snippets.isNotEmpty() && !isRecording
             Row(
                 Modifier.fillMaxWidth().align(if (roomy) BiasAlignment(0f, -0.35f) else Alignment.Center),
@@ -165,37 +168,40 @@ fun RecordScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!roomy) {
-                    IconButton(onClick = vm::finish, enabled = canFinish) {
-                        Icon(Icons.Filled.Check, "Finish", Modifier.rotate(iconAngle))
-                    }
+                    ControlButton(Icons.Filled.Check, "Finish", iconAngle, canFinish, besideRecord, vm::finish)
                 }
-                IconButton(onClick = vm::undo, enabled = canFinish) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, "Undo last snippet", Modifier.rotate(iconAngle))
-                }
+                ControlButton(Icons.AutoMirrored.Filled.Undo, "Undo", iconAngle, canFinish, besideRecord, vm::undo)
                 RecordButton(
                     isRecording,
                     full = snippets.sumOf { it.durationMs } >= maxMs,
                     onPress = vm::press,
                     onRelease = vm::release,
                 )
-                IconButton(onClick = vm.camera::flip, enabled = !isRecording) {
-                    Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle))
-                }
+                ControlButton(
+                    Icons.Filled.Cameraswitch, "Camera", iconAngle, !isRecording, besideRecord, vm.camera::flip,
+                )
             }
             if (roomy) {
                 // Away from the record button, so it isn't pressed by accident.
-                ActionItem(
-                    Icons.Filled.Check,
-                    "Finish",
-                    Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp),
-                    enabled = canFinish,
-                    iconModifier = Modifier.rotate(iconAngle),
-                    onClick = vm::finish,
+                ControlButton(
+                    Icons.Filled.Check, "Finish", iconAngle, canFinish,
+                    Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp), vm::finish,
                 )
             }
         }
     }
 }
+
+/** Undo, Camera and Finish: small round buttons with a label; the icon turns with the phone. */
+@Composable
+private fun ControlButton(
+    icon: ImageVector,
+    label: String,
+    iconAngle: Float,
+    enabled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) = ActionItem(icon, label, modifier, enabled, Modifier.rotate(iconAngle), size = 44.dp, onClick = onClick)
 
 /** The big red button: records while it is held down. */
 @Composable

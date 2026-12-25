@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -156,10 +157,11 @@ fun ActionItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     iconModifier: Modifier = Modifier,
+    size: Dp = 56.dp,
     onClick: () -> Unit,
 ) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(56.dp), enabled = enabled) {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size), enabled = enabled) {
             Icon(icon, contentDescription = label, modifier = iconModifier)
         }
         Spacer(Modifier.height(6.dp))
