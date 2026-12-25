@@ -2,7 +2,15 @@
 
 A Vine-style video camera for Mastodon: hold the big red button to record, let go to pause, record as many snippets as you like. Vinodon stitches them into one square video that you can post to your Mastodon account.
 
-**Status:** works, but there is no release yet. For now you have to build it yourself.
+**Download:** get the APK from the [latest release](https://github.com/KolyaKorruptis/Vinodon/releases/latest).
+
+<p>
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="19%" alt="Recording">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="19%" alt="The VHS Glitch filter">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="19%" alt="The Fish Eye filter">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="19%" alt="The filter menu">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="19%" alt="The finished video">
+</p>
 
 ## Features
 
