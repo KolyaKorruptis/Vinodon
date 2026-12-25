@@ -10,8 +10,12 @@ class OpenPostTest {
     fun publicPostsOpenDirectly() = assertEquals(post, browserUrl(post, needsLogin = false))
 
     @Test
-    fun otherPostsAskForTheLoginFirst() = assertEquals(
-        "https://example.social/authorize_interaction?uri=https%3A%2F%2Fexample.social%2F%40me%2F123",
-        browserUrl(post, needsLogin = true),
-    )
+    fun otherPostsOpenInTheWebApp() =
+        assertEquals("https://example.social/statuses/123", browserUrl(post, needsLogin = true))
+
+    @Test
+    fun unknownLinksStayAsTheyAre() {
+        val other = "https://example.social/notice/AbC123"
+        assertEquals(other, browserUrl(other, needsLogin = true))
+    }
 }
