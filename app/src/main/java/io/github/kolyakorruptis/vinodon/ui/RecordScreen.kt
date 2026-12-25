@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,13 +33,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -112,10 +114,6 @@ fun RecordScreen(
             IconButton(onClick = onOpenVideos, enabled = !isRecording) {
                 Icon(Icons.Filled.VideoLibrary, "Videos")
             }
-            TextButton(
-                onClick = vm::finish,
-                enabled = snippets.isNotEmpty() && !isRecording,
-            ) { Text("Finish") }
         }
 
         Box(
@@ -136,6 +134,16 @@ fun RecordScreen(
                     contentScale = ContentScale.Crop,
                 )
             }
+            if (BuildConfig.DEBUG && diagnostics.isNotEmpty()) {
+                Text(
+                    diagnostics,
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                )
+            }
             // On top of the preview, so it neither resizes it nor ends up in the video.
             if (isRecording) Box(Modifier.fillMaxSize().border(5.dp, RecordRed))
         }
@@ -147,29 +155,44 @@ fun RecordScreen(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
         )
 
-        Row(
-            Modifier.fillMaxWidth().weight(1f),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = vm::undo, enabled = snippets.isNotEmpty() && !isRecording) {
-                Icon(Icons.AutoMirrored.Filled.Undo, "Undo last snippet", Modifier.rotate(iconAngle))
+        BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            // Room for Finish in the corner below the other controls; short screens put it in their row.
+            val roomy = maxHeight >= 220.dp
+            val canFinish = snippets.isNotEmpty() && !isRecording
+            Row(
+                Modifier.fillMaxWidth().align(if (roomy) BiasAlignment(0f, -0.35f) else Alignment.Center),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!roomy) {
+                    IconButton(onClick = vm::finish, enabled = canFinish) {
+                        Icon(Icons.Filled.Check, "Finish", Modifier.rotate(iconAngle))
+                    }
+                }
+                IconButton(onClick = vm::undo, enabled = canFinish) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, "Undo last snippet", Modifier.rotate(iconAngle))
+                }
+                RecordButton(
+                    isRecording,
+                    full = snippets.sumOf { it.durationMs } >= maxMs,
+                    onPress = vm::press,
+                    onRelease = vm::release,
+                )
+                IconButton(onClick = vm.camera::flip, enabled = !isRecording) {
+                    Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle))
+                }
             }
-            RecordButton(isRecording, full = snippets.sumOf { it.durationMs } >= maxMs, onPress = vm::press, onRelease = vm::release)
-            IconButton(onClick = vm.camera::flip, enabled = !isRecording) {
-                Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle))
+            if (roomy) {
+                // Away from the record button, so it isn't pressed by accident.
+                ActionItem(
+                    Icons.Filled.Check,
+                    "Finish",
+                    Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 12.dp),
+                    enabled = canFinish,
+                    iconModifier = Modifier.rotate(iconAngle),
+                    onClick = vm::finish,
+                )
             }
-        }
-
-        if (BuildConfig.DEBUG && diagnostics.isNotEmpty()) {
-            Text(
-                diagnostics,
-                color = Color.Gray,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier.padding(8.dp),
-            )
         }
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -127,7 +128,7 @@ fun VideoActions(
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(40.dp, Alignment.CenterHorizontally)) {
         ActionItem(Icons.Filled.Share, "Share") { shareVideo(context, item.video) }
         ActionItem(Icons.Filled.Delete, "Delete") { confirmDelete = true }
-        ActionItem(Icons.Filled.VideoLibrary, "All videos", onOpenVideos)
+        ActionItem(Icons.Filled.VideoLibrary, "All videos", onClick = onOpenVideos)
     }
 
     if (confirmDelete) {
@@ -149,12 +150,19 @@ fun VideoActions(
 
 /** A round icon button with a short label underneath. */
 @Composable
-private fun ActionItem(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(56.dp)) {
-            Icon(icon, contentDescription = null)
+fun ActionItem(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    iconModifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(56.dp), enabled = enabled) {
+            Icon(icon, contentDescription = label, modifier = iconModifier)
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(label, Modifier.alpha(if (enabled) 1f else 0.38f), style = MaterialTheme.typography.labelMedium)
     }
 }
