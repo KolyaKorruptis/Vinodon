@@ -238,10 +238,13 @@ class VideoCamera(private val context: Context) {
         previewFilter = null
     }
 
-    fun zoomBy(factor: Float) {
-        val cam = camera ?: return
-        val state = cam.cameraInfo.zoomState.value ?: return
-        cam.cameraControl.setZoomRatio((state.zoomRatio * factor).coerceIn(state.minZoomRatio, state.maxZoomRatio))
+    /** Returns the new zoom ratio, or null while there is no camera. */
+    fun zoomBy(factor: Float): Float? {
+        val cam = camera ?: return null
+        val state = cam.cameraInfo.zoomState.value ?: return null
+        val ratio = (state.zoomRatio * factor).coerceIn(state.minZoomRatio, state.maxZoomRatio)
+        cam.cameraControl.setZoomRatio(ratio)
+        return ratio
     }
 
     /**

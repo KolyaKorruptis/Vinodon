@@ -5,8 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.kolyakorruptis.vinodon.VinodonApp
 import io.github.kolyakorruptis.vinodon.camera.VideoCamera
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
 class RecordViewModel(app: Application) : AndroidViewModel(app) {
@@ -21,6 +25,11 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     /** Emits when stitching has started, so the screen can move on. */
     private val _finished = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val finished: SharedFlow<Unit> = _finished
+
+    /** The zoom ratio while pinching and shortly after, otherwise null. */
+    private val _shownZoom = MutableStateFlow<Float?>(null)
+    val shownZoom: StateFlow<Float?> = _shownZoom
+    private var hideZoom: Job? = null
 
     private var finishWhenSaved = false
 
@@ -52,8 +61,13 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     /** [factor] is 1 for a drag with one finger. */
     fun pinch(factor: Float) {
         if (factor == 1f) return
-        camera.zoomBy(factor)
+        _shownZoom.value = camera.zoomBy(factor) ?: return
         vinodon.settings.setHasPinched()
+        hideZoom?.cancel()
+        hideZoom = viewModelScope.launch {
+            delay(1200)
+            _shownZoom.value = null
+        }
     }
 
     fun undo() {

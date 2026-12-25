@@ -160,7 +160,11 @@ fun RecordScreen(
                 )
             }
             val hasPinched by vm.hasPinched.collectAsState()
-            PinchHint(visible = !hasPinched && !isRecording, Modifier.align(Alignment.TopCenter).padding(12.dp))
+            val shownZoom by vm.shownZoom.collectAsState()
+            ZoomLabel(
+                text = shownZoom?.let { "%.1f×".format(it) } ?: "Pinch to zoom".takeIf { !hasPinched && !isRecording },
+                Modifier.align(Alignment.TopCenter).padding(12.dp),
+            )
             // It changes the picture, so it sits on the picture; gone while recording.
             if (!isRecording) {
                 FilledIconButton(
@@ -201,17 +205,21 @@ fun RecordScreen(
     }
 }
 
-/** Tells that pinching zooms, until it has been done once. */
+/** On the preview: the zoom while pinching, or the hint that pinching zooms until it has been done once. */
 @Composable
-private fun PinchHint(visible: Boolean, modifier: Modifier) {
-    AnimatedVisibility(visible, modifier, enter = fadeIn(), exit = fadeOut()) {
+private fun ZoomLabel(text: String?, modifier: Modifier) {
+    // Kept while fading out.
+    var lastText by remember { mutableStateOf("") }
+    if (text != null) lastText = text
+    AnimatedVisibility(text != null, modifier, enter = fadeIn(), exit = fadeOut()) {
         Row(
             Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(Icons.Filled.Pinch, null, Modifier.size(18.dp), tint = Color.White)
-            Text("Pinch to zoom", color = Color.White, style = MaterialTheme.typography.labelLarge)
+            // Equally wide digits, so the label doesn't jitter.
+            Text(lastText, color = Color.White, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
         }
     }
 }
