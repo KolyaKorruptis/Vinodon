@@ -7,7 +7,7 @@ A Vine-style video camera for Mastodon: hold the big red button to record, let g
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="19%" alt="The VHS Glitch filter">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="19%" alt="The Fish Eye filter">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="19%" alt="The filter menu">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="19%" alt="The finished video">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="19%" alt="The finished video with music">
 </p>
 
 ## Features
