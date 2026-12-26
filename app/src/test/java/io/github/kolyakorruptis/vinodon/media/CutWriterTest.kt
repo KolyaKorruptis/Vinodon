@@ -33,7 +33,7 @@ class CutWriterTest {
         assertEquals(2000 * 2, s.size)
         assertEquals(0, s[0].toInt())
         assertEquals(6000.0, s[1000 * 2].toDouble(), 1.0)
-        assertTrue(s[1999 * 2] < 30)
+        assertEquals(6999.0 / FADE_MS, s[1999 * 2].toDouble(), 1.0) // One step before silence.
     }
 
     @Test

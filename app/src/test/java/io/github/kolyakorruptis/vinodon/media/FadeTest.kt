@@ -7,10 +7,10 @@ class FadeTest {
     @Test
     fun fadesAtBothEnds() {
         assertEquals(0f, fadeVolume(0.0, 7000), 0f)
-        assertEquals(0.5f, fadeVolume(150.0, 7000), 1e-6f)
-        assertEquals(1f, fadeVolume(300.0, 7000), 0f)
-        assertEquals(1f, fadeVolume(6700.0, 7000), 0f)
-        assertEquals(0.5f, fadeVolume(6850.0, 7000), 1e-6f)
+        assertEquals(0.5f, fadeVolume(75.0, 7000), 1e-6f)
+        assertEquals(1f, fadeVolume(150.0, 7000), 0f)
+        assertEquals(1f, fadeVolume(6850.0, 7000), 0f)
+        assertEquals(0.5f, fadeVolume(6925.0, 7000), 1e-6f)
         assertEquals(0f, fadeVolume(7000.0, 7000), 0f)
     }
 
@@ -23,7 +23,7 @@ class FadeTest {
 
     @Test
     fun veryShortClipsFadeToTheMiddle() {
-        assertEquals(1f, fadeVolume(200.0, 400), 0f)
-        assertEquals(0.5f, fadeVolume(100.0, 400), 1e-6f)
+        assertEquals(1f, fadeVolume(100.0, 200), 0f)
+        assertEquals(0.5f, fadeVolume(50.0, 200), 1e-6f)
     }
 }

@@ -14,7 +14,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Length of the fade at both ends of the music. */
-const val FADE_MS = 300L
+const val FADE_MS = 150L
 
 /** The part of a song that plays with a video: from [startMs] on, for [lengthMs] of the video's [videoMs]. */
 data class MusicClip(val file: File, val startMs: Long, val lengthMs: Long, val videoMs: Long)
