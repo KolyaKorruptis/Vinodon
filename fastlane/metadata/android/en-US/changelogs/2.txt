@@ -1,0 +1,3 @@
+* Music: give a video a song from your phone and choose where it starts
+* The sound (muted, original or music) is now set on the video itself and applies to sharing as well as posting
+* Shared videos get an even volume, like posted ones
