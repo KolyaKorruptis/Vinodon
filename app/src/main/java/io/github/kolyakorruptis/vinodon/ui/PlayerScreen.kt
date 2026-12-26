@@ -20,6 +20,7 @@ fun PlayerScreen(
     onHome: () -> Unit,
     onBack: () -> Unit,
     onPost: () -> Unit,
+    onMusic: () -> Unit,
 ) {
     val context = LocalContext.current
     val item = library.current(video)
@@ -34,12 +35,13 @@ fun PlayerScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            LoopingVideo(item.video, item.muted, Modifier.fillMaxWidth().aspectRatio(1f))
+            LoopingVideo(item.video, item.sound, item.musicClip, Modifier.fillMaxWidth().aspectRatio(1f))
             VideoActions(
                 info = formatDuration(item.durationMs) + if (item.postUrl != null) " · Posted" else "",
                 item = item,
                 library = library,
                 onPost = onPost,
+                onMusic = onMusic,
                 onDeleted = onBack,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )

@@ -2,25 +2,42 @@ package io.github.kolyakorruptis.vinodon.library
 
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import io.github.kolyakorruptis.vinodon.media.MusicClip
+import io.github.kolyakorruptis.vinodon.media.Song
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.io.File
 
-/** A finished, stitched video: a folder holding video.mp4, thumb.jpg, sound.json once the sound was chosen, and post.json once posted. */
-class VideoItem(
+/** What a video is played, shared and posted with. video.mp4 itself always keeps its own sound. */
+enum class Sound { MUTED, ORIGINAL, MUSIC }
+
+/** The song chosen for a video, starting at [startMs]; its file is in the video's folder. */
+data class Music(val title: String, val durationMs: Long, val startMs: Long)
+
+/**
+ * A finished, stitched video: a folder holding video.mp4, thumb.jpg, sound.json once the sound was
+ * chosen, the music file if there is one, and post.json once posted.
+ */
+data class VideoItem(
     val dir: File,
     val durationMs: Long,
     val postUrl: String? = null,
     /** The post isn't public, so its web page only shows when logged in. */
     val postNeedsLogin: Boolean = false,
-    /** Plays, is shared and is posted without sound. video.mp4 itself always keeps its sound. */
-    val muted: Boolean = true,
+    val sound: Sound = Sound.MUTED,
+    /** Kept while another sound is chosen, so it can be switched back on. */
+    val music: Music? = null,
 ) {
     val id: String get() = dir.name
     val video: File get() = File(dir, VIDEO)
     val thumbnail: File get() = File(dir, THUMB)
+    val musicFile: File get() = File(dir, MUSIC)
+    val song: Song? get() = music?.let { Song(musicFile, it.title, it.durationMs) }
+    /** The part of the song that plays with the video. */
+    val musicClip: MusicClip?
+        get() = music?.let { MusicClip(musicFile, it.startMs, minOf(durationMs, it.durationMs - it.startMs), durationMs) }
     /** Folder names are creation timestamps. */
     val createdAt: Long get() = id.toLongOrNull() ?: dir.lastModified()
 
@@ -29,6 +46,7 @@ class VideoItem(
         const val THUMB = "thumb.jpg"
         const val POST = "post.json"
         const val SOUND = "sound.json"
+        const val MUSIC = "music"
     }
 }
 
@@ -55,12 +73,26 @@ class VideoLibrary(private val root: File) {
         File(item.dir, VideoItem.POST).writeText(
             JSONObject().put("url", url).put("needsLogin", needsLogin).put("postedAt", System.currentTimeMillis()).toString()
         )
-        update(item.id) { VideoItem(it.dir, it.durationMs, url, needsLogin, it.muted) }
+        update(item.id) { it.copy(postUrl = url, postNeedsLogin = needsLogin) }
     }
 
-    fun setMuted(item: VideoItem, muted: Boolean) {
-        File(item.dir, VideoItem.SOUND).writeText(JSONObject().put("muted", muted).toString())
-        update(item.id) { VideoItem(it.dir, it.durationMs, it.postUrl, it.postNeedsLogin, muted) }
+    fun setSound(item: VideoItem, sound: Sound) = saveSound(item, sound, item.music)
+
+    /** Moves [song] to the video, unless it is there already, and switches to it; false if that fails. */
+    fun setMusic(item: VideoItem, song: Song, startMs: Long): Boolean {
+        if (song.file != item.musicFile && !song.file.renameTo(item.musicFile)) return false
+        saveSound(item, Sound.MUSIC, Music(song.title, song.durationMs, startMs))
+        return true
+    }
+
+    private fun saveSound(item: VideoItem, sound: Sound, music: Music?) {
+        val json = JSONObject().put("sound", sound.name)
+        if (music != null) {
+            json.put("music", JSONObject()
+                .put("title", music.title).put("durationMs", music.durationMs).put("startMs", music.startMs))
+        }
+        File(item.dir, VideoItem.SOUND).writeText(json.toString())
+        update(item.id) { it.copy(sound = sound, music = music) }
     }
 
     /** Changes the current entry, which may be newer than the one a caller holds. */
@@ -90,9 +122,14 @@ class VideoLibrary(private val root: File) {
             if (ms <= 0) return null
             val post = readJson(File(dir, VideoItem.POST))
             val sound = readJson(File(dir, VideoItem.SOUND))
+            val music = sound?.optJSONObject("music")
+                ?.takeIf { File(dir, VideoItem.MUSIC).exists() }
+                ?.let { Music(it.optString("title"), it.optLong("durationMs"), it.optLong("startMs")) }
             VideoItem(
                 dir, ms, post?.optString("url")?.ifEmpty { null }, post?.optBoolean("needsLogin") == true,
-                muted = sound?.optBoolean("muted", true) ?: true,
+                sound = Sound.entries.find { it.name == sound?.optString("sound") && (it != Sound.MUSIC || music != null) }
+                    ?: Sound.MUTED,
+                music = music,
             )
         } catch (e: RuntimeException) {
             null

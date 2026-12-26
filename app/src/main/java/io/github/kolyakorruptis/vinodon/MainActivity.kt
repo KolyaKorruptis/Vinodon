@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.kolyakorruptis.vinodon.ui.SettingsScreen
+import io.github.kolyakorruptis.vinodon.ui.MusicScreen
 import io.github.kolyakorruptis.vinodon.ui.OnboardingScreen
 import io.github.kolyakorruptis.vinodon.ui.PlayerScreen
 import io.github.kolyakorruptis.vinodon.ui.PostScreen
@@ -93,6 +94,7 @@ private sealed interface Screen {
     data class Player(val id: String) : Screen
     data object Settings : Screen
     data class Post(val id: String) : Screen
+    data class Music(val id: String) : Screen
 }
 
 /** A tiny back stack; Record is always at the bottom. */
@@ -128,7 +130,12 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
                 onOpenVideos = ::videos,
                 onOpenSettings = { push(Screen.Settings) },
                 onPost = { push(Screen.Post(it)) },
+                onMusic = { push(Screen.Music(it)) },
             )
+            is Screen.Music -> {
+                val item = app.library.find(screen.id)
+                if (item == null) pop() else MusicScreen(item, app.library, onHome = ::home, onBack = ::pop)
+            }
             is Screen.Post -> {
                 val item = app.library.find(screen.id)
                 if (item == null) pop() else PostScreen(
@@ -154,6 +161,7 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
                         onHome = ::home,
                         onBack = ::pop,
                         onPost = { push(Screen.Post(item.id)) },
+                        onMusic = { push(Screen.Music(item.id)) },
                     )
                 }
             }

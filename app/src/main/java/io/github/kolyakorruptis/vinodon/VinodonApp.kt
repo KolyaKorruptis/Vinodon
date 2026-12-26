@@ -10,9 +10,16 @@ import io.github.kolyakorruptis.vinodon.stitch.Stitcher
 import io.github.kolyakorruptis.vinodon.upload.Uploader
 import kotlinx.coroutines.MainScope
 import java.io.File
+import kotlin.concurrent.thread
 
 /** App-wide objects. They outlive screens, so a running stitch, login or upload survives navigation. */
 class VinodonApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val startedAt = System.currentTimeMillis()
+        thread { cleanCache(cacheDir, startedAt) }
+    }
+
     val settings by lazy { Settings(this) }
     val session by lazy { Session(File(filesDir, "session")) }
     val library by lazy { VideoLibrary(File(filesDir, "videos")) }

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
@@ -52,44 +53,80 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.FilteringMediaSource
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.ui.compose.ContentFrame
+import io.github.kolyakorruptis.vinodon.library.Sound
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
 import io.github.kolyakorruptis.vinodon.mastodon.openPost
+import io.github.kolyakorruptis.vinodon.media.MusicClip
+import io.github.kolyakorruptis.vinodon.media.cutMusic
 import io.github.kolyakorruptis.vinodon.upload.ShareCopy
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Plays [file] in a loop, Vine style, silently if [muted]. Tap to pause or resume; pauses while the
- * app is in the background.
+ * Plays [file] in a loop, Vine style, with the chosen [sound]; [music] is the song, if there is
+ * one. Tap to pause or resume; pauses while the app is in the background.
  */
 @Composable
-fun LoopingVideo(file: File, muted: Boolean, modifier: Modifier = Modifier) {
+fun LoopingVideo(file: File, sound: Sound, music: MusicClip?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val player = remember(file) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-            volume = if (muted) 0f else 1f
+            volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
             playWhenReady = true
-            prepare()
         }
     }
-    LaunchedEffect(player, muted) { player.volume = if (muted) 0f else 1f }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val clip = music.takeIf { sound == Sound.MUSIC }
+    var loaded by remember(player) { mutableStateOf(false) }
+    var loadedClip by remember(player) { mutableStateOf<MusicClip?>(null) }
+    LaunchedEffect(player, sound, clip) {
+        if (sound == Sound.MUTED) player.volume = 0f
+        if (!loaded || loadedClip != clip) {
+            if (loadedClip != null && clip != null) delay(200) // Several quick steps of the start point count as one.
+            val cut = try {
+                clip?.let { cutMusic(context, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("LoopingVideo", "Preparing the music failed", e)
+                Toast.makeText(context, "This song can't be played.", Toast.LENGTH_LONG).show()
+                player.volume = 0f
+                if (loaded) return@LaunchedEffect
+                null
+            }
+            player.setMediaSource(playbackSource(context, file, cut))
+            player.prepare()
+            // A new sound is there to be heard, even if the video was paused.
+            if (loaded && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) player.play()
+            loaded = true
+            loadedClip = clip
+            if (clip != null && cut == null) return@LaunchedEffect
+        }
+        player.volume = if (sound == Sound.MUTED) 0f else 1f
+    }
     DisposableEffect(player, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -111,6 +148,18 @@ fun LoopingVideo(file: File, muted: Boolean, modifier: Modifier = Modifier) {
             indication = null,
         ) { if (player.isPlaying) player.pause() else player.play() },
         contentScale = ContentScale.Fit,
+        keepContentOnReset = true,
+    )
+}
+
+/** A video to play with its own sound or, if [music] is given, with that instead. */
+private fun playbackSource(context: Context, video: File, music: File?): MediaSource {
+    val factory = DefaultMediaSourceFactory(context)
+    val source = factory.createMediaSource(MediaItem.fromUri(Uri.fromFile(video)))
+    if (music == null) return source
+    return MergingMediaSource(
+        FilteringMediaSource(source, C.TRACK_TYPE_VIDEO),
+        factory.createMediaSource(MediaItem.fromUri(Uri.fromFile(music))),
     )
 }
 
@@ -158,6 +207,7 @@ fun VideoActions(
     item: VideoItem,
     library: VideoLibrary,
     onPost: () -> Unit,
+    onMusic: () -> Unit,
     onDeleted: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -176,15 +226,39 @@ fun VideoActions(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(info, style = MaterialTheme.typography.bodyLarge)
-        SingleChoiceSegmentedButtonRow(Modifier.width(300.dp)) {
-            SegmentedButton(
-                selected = item.muted, onClick = { library.setMuted(item, true) }, enabled = !sharing,
-                shape = SegmentedButtonDefaults.itemShape(0, 2),
-            ) { Text("Muted", maxLines = 1) }
-            SegmentedButton(
-                selected = !item.muted, onClick = { library.setMuted(item, false) }, enabled = !sharing,
-                shape = SegmentedButtonDefaults.itemShape(1, 2),
-            ) { Text("With sound", maxLines = 1) }
+        SingleChoiceSegmentedButtonRow(Modifier.width(336.dp)) {
+            Sound.entries.forEachIndexed { i, sound ->
+                SegmentedButton(
+                    selected = item.sound == sound,
+                    onClick = {
+                        // Music needs a song first; tapped again, it can be changed.
+                        if (sound == Sound.MUSIC && (item.music == null || item.sound == sound)) onMusic()
+                        else library.setSound(item, sound)
+                    },
+                    enabled = !sharing,
+                    shape = SegmentedButtonDefaults.itemShape(i, Sound.entries.size),
+                ) {
+                    Text(
+                        when (sound) {
+                            Sound.MUTED -> "Muted"
+                            Sound.ORIGINAL -> "Original"
+                            Sound.MUSIC -> "Music"
+                        },
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        val music = item.music
+        if (item.sound == Sound.MUSIC && music != null) {
+            TextButton(onClick = onMusic, enabled = !sharing) {
+                Icon(Icons.Filled.MusicNote, null, Modifier.size(18.dp))
+                Text(
+                    music.title, Modifier.weight(1f, fill = false).padding(horizontal = 8.dp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text("Change", fontWeight = FontWeight.Bold)
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(if (posted == null) 24.dp else 20.dp)) {
             ActionItem(Icons.Filled.Share, if (sharing) "Preparing…" else "Share", enabled = !sharing) {

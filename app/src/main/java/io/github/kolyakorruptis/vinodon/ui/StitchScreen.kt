@@ -34,6 +34,7 @@ fun StitchScreen(
     onOpenVideos: () -> Unit,
     onOpenSettings: () -> Unit,
     onPost: (String) -> Unit,
+    onMusic: (String) -> Unit,
 ) {
     val state by stitcher.state.collectAsState()
 
@@ -52,9 +53,9 @@ fun StitchScreen(
             contentAlignment = Alignment.Center,
         ) {
             when (val s = state) {
-                is StitchState.Done -> LoopingVideo(
-                    s.item.video, library.current(s.item).muted, Modifier.fillMaxSize(),
-                )
+                is StitchState.Done -> library.current(s.item).let {
+                    LoopingVideo(it.video, it.sound, it.musicClip, Modifier.fillMaxSize())
+                }
                 is StitchState.Running -> CircularProgressIndicator(
                     progress = { s.progress },
                     modifier = Modifier.size(72.dp),
@@ -71,6 +72,7 @@ fun StitchScreen(
                 item = item,
                 library = library,
                 onPost = { onPost(item.id) },
+                onMusic = { onMusic(item.id) },
                 onDeleted = onRecordNew,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )

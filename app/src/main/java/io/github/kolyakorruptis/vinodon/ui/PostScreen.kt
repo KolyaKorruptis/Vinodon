@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.kolyakorruptis.vinodon.VinodonApp
+import io.github.kolyakorruptis.vinodon.library.Sound
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.mastodon.InstanceLimits
 import io.github.kolyakorruptis.vinodon.mastodon.Visibility
@@ -142,7 +143,11 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
                     Text("Posting as ${connected.handle}", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        if (item.muted) "Muted. Mastodon plays it in a loop, like a GIF." else "With sound",
+                        when (item.sound) {
+                            Sound.MUTED -> "Muted. Mastodon plays it in a loop, like a GIF."
+                            Sound.ORIGINAL -> "With its original sound"
+                            Sound.MUSIC -> "With music"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -215,7 +220,7 @@ fun PostScreen(item: VideoItem, app: VinodonApp, onHome: () -> Unit, onBack: () 
                                     text.text.toString().trim(),
                                     altText.text.toString().trim(),
                                     cw.text.toString().trim().takeIf { cwOn && it.isNotEmpty() },
-                                    visibility, item.muted, idempotencyKey,
+                                    visibility, idempotencyKey,
                                 ),
                             )
                         },

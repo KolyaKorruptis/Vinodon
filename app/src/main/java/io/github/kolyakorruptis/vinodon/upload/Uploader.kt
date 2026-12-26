@@ -10,16 +10,13 @@ import io.github.kolyakorruptis.vinodon.mastodon.AccountStore
 import io.github.kolyakorruptis.vinodon.mastodon.MastodonClient
 import io.github.kolyakorruptis.vinodon.mastodon.MastodonException
 import io.github.kolyakorruptis.vinodon.mastodon.Visibility
-import io.github.kolyakorruptis.vinodon.media.AudioAnalysis
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
 
 class PostRequest(
@@ -27,7 +24,6 @@ class PostRequest(
     val altText: String,
     val contentWarning: String?,
     val visibility: Visibility,
-    val muted: Boolean,
     /** Stays the same for retries of one post, so the server never posts it twice. */
     val idempotencyKey: String,
 )
@@ -111,10 +107,8 @@ class Uploader(
                 "${limits.videoSizeLimit / (1024 * 1024)} MB."
         )
 
-        // 1. Prepare the upload version (levelled sound or none).
-        val gain = if (request.muted) 1f else withContext(Dispatchers.IO) { AudioAnalysis.levellingGain(item.video) }
-        Log.i(TAG, "Upload: ${bitrate / 1000} kbit/s video, gain %.2f, muted ${request.muted}".format(gain))
-        renderUpload(context, item.video, temp, request.muted, gain, bitrate) { p ->
+        // 1. Prepare the upload version, with the sound chosen for the video.
+        renderUpload(context, item, temp, bitrate) { p ->
             set(UploadState.Preparing(p))
         }
 
