@@ -21,20 +21,25 @@ val RecordRed = Color(0xFFE53935)
 /** The snippet being recorded right now, in the progress bar. */
 val RecordRedBright = Color(0xFFFF8A80)
 
-/** Theme, background and matching system bar icons. Dark is black: camera and video look best on it. */
+/** The dark theme's background; the launch screen has the same, see colors.xml. */
+private val DarkGrey = Color(0xFF161616)
+
+/** Theme, background and matching system bar icons. */
 @Composable
 fun VinodonTheme(dark: Boolean, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val dynamic = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val scheme = if (dark) {
         (if (dynamic) dynamicDarkColorScheme(context) else darkColorScheme())
-            .copy(background = Color.Black, surface = Color.Black)
+            .copy(background = DarkGrey, surface = DarkGrey)
     } else {
         if (dynamic) dynamicLightColorScheme(context) else lightColorScheme()
     }
     val view = LocalView.current
     SideEffect {
         val window = (context as? Activity)?.window ?: return@SideEffect
+        // Android would shade the area behind the navigation buttons.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark

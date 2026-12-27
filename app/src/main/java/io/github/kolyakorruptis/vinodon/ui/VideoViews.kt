@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -321,11 +322,19 @@ fun ActionItem(
     colors: IconButtonColors = IconButtonDefaults.filledTonalIconButtonColors(),
     onClick: () -> Unit,
 ) {
+    // On dark grey, Material's switched-off buttons are hard to see.
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val offAlpha = if (dark) 0.55f else 0.38f
+    val allColors = if (!dark) colors else colors.copy(
+        disabledContainerColor = onSurface.copy(alpha = 0.16f),
+        disabledContentColor = onSurface.copy(alpha = offAlpha),
+    )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size), enabled = enabled, colors = colors) {
+        FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(size), enabled = enabled, colors = allColors) {
             Icon(icon, contentDescription = label, modifier = iconModifier)
         }
         Spacer(Modifier.height(6.dp))
-        Text(label, Modifier.alpha(if (enabled) 1f else 0.38f), style = MaterialTheme.typography.labelMedium)
+        Text(label, Modifier.alpha(if (enabled) 1f else offAlpha), style = MaterialTheme.typography.labelMedium)
     }
 }
