@@ -1,0 +1,3 @@
+* Use two filters at the same time: the second one works on the picture of the first, so their order matters
+* The filter menu marks the active filters and numbers their order; tap an active filter to turn it off
+* The dark theme is a very dark grey instead of black
