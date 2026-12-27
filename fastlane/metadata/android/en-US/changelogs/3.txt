@@ -1,0 +1,3 @@
+* New filters: Sunburn, TV Wall and Photocopy
+* VHS Glitch: snippets end in a moment of TV static, like changing the channel, and the picture disturbances are softer
+* Every filter has an icon, and the filter button shows which one is on
