@@ -33,10 +33,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.Cyclone
+import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.Pinch
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.VideogameAsset
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.Voicemail
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,6 +56,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -227,23 +238,26 @@ private fun ZoomLabel(text: String?, modifier: Modifier) {
     }
 }
 
-/** Opens the list of filters; coloured while one is on. */
+/** Opens the list of filters; while one is on, it shows that filter's icon, coloured. */
 @Composable
 private fun FilterButton(selected: Filter, enabled: Boolean, onSelect: (Filter) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, enabled = enabled) {
             Icon(
-                Icons.Filled.PhotoFilter,
-                "Filters",
+                if (selected == Filter.NONE) Icons.Filled.PhotoFilter else selected.icon,
+                if (selected == Filter.NONE) "Filters" else "Filters, ${selected.label} is on",
                 tint = if (selected != Filter.NONE && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current,
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Filter.entries.forEach { filter ->
+                val color = if (filter == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 DropdownMenuItem(
                     text = { Text(filter.label) },
-                    leadingIcon = { if (filter == selected) Icon(Icons.Filled.Check, "Selected") },
+                    leadingIcon = { Icon(filter.icon, null) },
+                    trailingIcon = { if (filter == selected) Icon(Icons.Filled.Check, "Selected") },
+                    colors = MenuDefaults.itemColors(textColor = color, leadingIconColor = color, trailingIconColor = color),
                     onClick = {
                         open = false
                         onSelect(filter)
@@ -253,6 +267,21 @@ private fun FilterButton(selected: Filter, enabled: Boolean, onSelect: (Filter) 
         }
     }
 }
+
+/** A picture to remember the filter by. */
+private val Filter.icon: ImageVector
+    get() = when (this) {
+        Filter.NONE -> Icons.Filled.Block
+        Filter.VHS_GLITCH -> Icons.Filled.Voicemail // looks like the two reels of a cassette
+        Filter.SUNBURN -> Icons.Filled.WbSunny
+        Filter.TV_WALL -> Icons.Filled.LiveTv
+        Filter.PHOTOCOPY -> Icons.Filled.Print
+        Filter.PSYCHEDELIC -> Icons.Filled.Cyclone
+        Filter.PIXEL -> Icons.Filled.VideogameAsset
+        Filter.BLACK_AND_WHITE -> Icons.Filled.Contrast
+        Filter.MIRROR -> Icons.Filled.Flip
+        Filter.FISH_EYE -> Icons.Filled.Visibility
+    }
 
 /** Undo and Finish: small round buttons with a label; the icon turns with the phone. */
 @Composable
