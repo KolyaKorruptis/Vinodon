@@ -34,6 +34,7 @@ $matrix
 uniform vec2 uOut;
 uniform vec2 uIn;
 uniform float uTime;
+uniform float uStatic;
 ${if (external) "uniform vec2 uUp;\nuniform float uSide;" else ""}
 varying vec2 vPosition;
 float luma(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }
@@ -41,6 +42,15 @@ float random(vec2 seed) {
     seed = fract(seed * vec2(0.1031, 0.1137));
     seed += dot(seed, seed.yx + 33.33);
     return fract((seed.x + seed.y) * seed.x * 7.13);
+}
+// The snow of an empty channel: fine, smeared sideways, new in every frame, and about as
+// bright as an ordinary picture, so that it doesn't flash.
+float tvStatic(vec2 p) {
+    float seed = fract(uTime) * 977.0;
+    float row = floor((p.y + 1.0) * 0.5 * 300.0);
+    float along = p.x * 120.0 + 60.0 * random(vec2(row, seed));
+    float snow = mix(random(vec2(floor(along), row + seed)), random(vec2(floor(along) + 1.0, row + seed)), smoothstep(0.0, 1.0, fract(along)));
+    return smoothstep(0.15, 1.0, snow) * (0.85 + 0.25 * sin(p.y * 3.0 + seed));
 }
 vec3 source(vec2 p) {
     $toScreen

@@ -8,12 +8,15 @@ import java.io.File
  *
  * [glsl] defines `vec3 filtered(vec2 p)`: the colour at [p], where the visible square goes from
  * -1 to 1 with y up, the right way up however the phone is held. It reads the camera picture with
- * `vec3 source(vec2 p)`, and can use `uTime` (seconds), `luma(color)` and `random(vec2)` (0 to 1).
+ * `vec3 source(vec2 p)`, and can use `uTime` (seconds), `luma(color)`, `random(vec2)` (0 to 1) and
+ * `tvStatic(vec2)` (0 to 1).
+ * `uStatic` is how much TV static covers the picture (0 to 1): only the last frames of a snippet
+ * have it, and only with [endsInStatic].
  * Nothing may flash fast or across the whole picture: that can trigger seizures.
  *
  * The menu shows them in this order. [id] is part of the snippets' file names, so it must never change.
  */
-enum class Filter(val id: String, val label: String, val glsl: String) {
+enum class Filter(val id: String, val label: String, val glsl: String, val endsInStatic: Boolean = false) {
     NONE("", "None", "vec3 filtered(vec2 p) { return source(p); }"),
 
     VHS_GLITCH(
@@ -23,7 +26,7 @@ enum class Filter(val id: String, val label: String, val glsl: String) {
         // Whether a part of the picture is dragged at this moment, and how far.
         vec2 dragged(float part, float moment) {
             float on = step(0.5, random(vec2(part, moment)));
-            return vec2(on, on * 0.45 * (random(vec2(moment, part)) - 0.5));
+            return vec2(on, on * 0.28 * (random(vec2(moment, part)) - 0.5));
         }
         // Brightness, smeared sideways.
         float smeared(vec2 p, float width) {
@@ -41,9 +44,9 @@ enum class Filter(val id: String, val label: String, val glsl: String) {
             float pass = floor(uTime / 5.0);
             float start = 0.3 + 1.7 * random(vec2(pass, 11.0));
             float bandY = (mod(uTime, 5.0) - start) * 1.1 - 1.3 + 0.05 * sin(uTime * 11.0);
-            float height = 0.07 + 0.10 * random(vec2(pass, 13.0));
-            float ragged = 0.08 * (random(vec2(line, tick + 3.0)) - 0.5);
-            float band = 1.0 - smoothstep(height * 0.3, height, abs(p.y - bandY + ragged));
+            float height = 0.097 + 0.030 * random(vec2(pass, 13.0));
+            float ragged = 0.05 * (random(vec2(line, tick + 3.0)) - 0.5);
+            float band = 1.0 - smoothstep(0.0, height * 1.3, abs(p.y - bandY + ragged));
             shift += band * (0.05 + 0.10 * (random(vec2(line, tick + 7.0)) - 0.5));
 
             // About twice a second, parts of the picture are dragged sideways for a moment. They
@@ -54,12 +57,15 @@ enum class Filter(val id: String, val label: String, val glsl: String) {
                 * smoothstep(0.0, 0.3, during) * (1.0 - smoothstep(0.65, 1.0, during));
             float part = (p.y + 1.0) * 5.0 + 2.0 * random(vec2(moment, 5.0)) + 0.3 * (random(vec2(line, tick + 29.0)) - 0.5);
             vec2 drag = mix(dragged(floor(part), moment), dragged(floor(part) + 1.0, moment), smoothstep(0.35, 1.0, fract(part)));
-            float jump = glitch * drag.x;
-            shift += glitch * drag.y;
+            float jump = glitch * drag.x * (1.0 - band);
+            shift += glitch * drag.y * (1.0 - band);
 
             // The lowest lines are torn, where the video heads switch.
             float torn = 1.0 - smoothstep(-0.97, -0.93, p.y);
             shift += torn * (0.12 + 0.08 * random(vec2(line, tick)));
+
+            // Changing the channel: the picture tears before the static takes over.
+            shift += uStatic * 0.5 * (random(vec2(line, tick + 43.0)) - 0.5);
 
             // Brightness is a little soft; colour is much softer and lags behind.
             vec2 q = vec2(p.x + shift, p.y);
@@ -74,17 +80,103 @@ enum class Filter(val id: String, val label: String, val glsl: String) {
             float right = smeared(q + vec2(0.026 + 0.05 * jump, 0.0), 0.006 + 0.022 * jump);
             vec3 color = vec3(mix(y, left, 0.8), y, mix(y, right, 0.8)) + chroma * 1.4;
 
-            // Dropouts, only in the bad band and the torn lines: thin streaks of different length
-            // with a bright start and a fading tail. And fine noise everywhere.
-            float along = p.x * (1.0 + 3.0 * random(vec2(line, tick + 17.0))) + 9.0 * random(vec2(line, tick));
-            float streak = step(0.62, random(vec2(line + 31.0 * floor(along), tick))) * pow(1.0 - fract(along), 4.0);
-            color += max(band, 0.8 * torn) * (0.75 * streak + 0.10 * (random(vec2(line, tick + 23.0)) - 0.4));
+            // Dropouts, only in the bad band and the torn lines: faint streaks that swell and fade,
+            // soft on all sides, in snow that is smeared sideways. And fine noise everywhere.
+            float across = 0.5 - 0.5 * cos((p.y + 1.0) * 0.5 * LINES * 6.28318);
+            float along = p.x * (1.0 + 2.0 * random(vec2(line, tick + 17.0))) + 9.0 * random(vec2(line, tick));
+            float chance = random(vec2(line + 31.0 * floor(along), tick));
+            float inside = fract(along);
+            float streak = smoothstep(0.55, 1.0, chance) * smoothstep(0.0, 0.25, inside) * pow(1.0 - inside, 2.0) * 2.0;
+            float grain = p.x * (9.0 + 14.0 * random(vec2(line, tick + 41.0))) + 50.0 * random(vec2(line, tick + 23.0));
+            float snow = mix(random(vec2(floor(grain), line + tick)), random(vec2(floor(grain) + 1.0, line + tick)), smoothstep(0.0, 1.0, fract(grain)));
+            color += max(band, 0.8 * torn) * (0.45 * streak * across + 0.30 * (snow - 0.42) * (0.25 + 0.75 * across));
             color += 0.09 * (random(floor(p * 270.0) + tick) - 0.5);
 
             // Scan lines, washed-out blacks, darker corners.
             color *= 0.93 + 0.07 * cos((p.y + 1.0) * 0.5 * LINES * 6.28318);
             color = 0.06 + color * 0.92;
+            if (uStatic > 0.0) color = mix(color, vec3(tvStatic(p)), uStatic);
             return clamp(color * (1.0 - 0.12 * dot(p, p)), 0.0, 1.0);
+        }
+        """,
+        endsInStatic = true,
+    ),
+
+    SUNBURN(
+        "sunburn", "Sunburn",
+        """
+        vec3 filtered(vec2 p) {
+            // Like slide film in the wrong chemicals: hard contrast, burnt-out yellow highlights,
+            // green in the middle and blue-green shadows.
+            vec3 c = source(p);
+            c = mix(vec3(luma(c)), c, 1.5);
+            c = smoothstep(0.0, 1.0, clamp(c * 1.12, 0.0, 1.0));
+            c = vec3(smoothstep(0.08, 0.80, c.r), pow(c.g, 0.72), 0.24 + 0.42 * c.b);
+            float light = luma(c);
+            c = mix(vec3(light), c, 1.45) + vec3(-0.05, 0.05, 0.02) * (1.0 - light);
+            c += 0.07 * (random(floor(p * 300.0) + floor(uTime * 15.0)) - 0.5);
+            return clamp(c * (1.08 - 0.45 * pow(length(p), 2.5)), 0.0, 1.0);
+        }
+        """,
+    ),
+
+    TV_WALL(
+        "tvwall", "TV Wall",
+        """
+        // Where the camera turns, in sets: around a middle that wanders far over the wall.
+        vec2 corner(float n) {
+            float turn = n * 1.9 + 0.5 * random(vec2(n, 31.0));
+            return 4.0 * vec2(cos(n * 0.12), sin(n * 0.12)) + (1.35 + 0.35 * random(vec2(n, 37.0))) * vec2(cos(turn), sin(turn));
+        }
+        // By turns far away (up to 5 sets side by side) and close (2 sets).
+        float zoomed(float n) { return (mod(n, 2.0) * 2.0 - 1.0) * (0.3 + 0.4 * random(vec2(n, 41.0))); }
+        vec3 filtered(vec2 p) {
+            // The camera roams a huge wall: straight, then a sharp turn every 2.4 seconds. Every
+            // 2.7 seconds it quickly zooms in or out, and holds.
+            float leg = uTime / 2.4;
+            vec2 pan = mix(corner(floor(leg)), corner(floor(leg) + 1.0), fract(leg));
+            float hold = uTime / 2.7 + 0.5;
+            float zoom = exp2(mix(zoomed(floor(hold)), zoomed(floor(hold) + 1.0), smoothstep(0.62, 1.0, fract(hold))));
+            vec2 middle = 1.5 + pan;
+            vec2 grid = p * 1.5 * zoom + middle;
+            vec2 cell = floor(grid);
+            vec2 q = (fract(grid) - 0.5) * 2.0;
+            vec2 bent = q * (1.0 + 0.05 * dot(q.yx, q.yx)) * 1.06;
+            float edge = (1.0 - smoothstep(0.95, 1.0, abs(bent.x))) * (1.0 - smoothstep(0.95, 1.0, abs(bent.y)));
+            float n = cell.x + 7.0 * cell.y + 40.0;
+            // Most sets share one big picture; a few show all of it, and that changes every 2 seconds.
+            float own = step(0.7, random(vec2(n + 1.0, floor(uTime * 0.5 + n * 0.21))));
+            // The big picture stays in place behind the sets, and comes a little closer when zooming in.
+            vec2 shared = (cell + 0.5 + 0.5 * bent - middle) / (1.5 * zoom) * min(1.0, mix(1.0, zoom, 0.6));
+            vec3 c = source(mix(shared, bent, own));
+            // Now and then a set has no signal for half a second.
+            float slot = uTime / 1.2 + n * 0.37;
+            float dead = step(0.94, random(vec2(n + 5.0, floor(slot)))) * step(fract(slot) * 1.2, 0.5);
+            if (dead > 0.0) c = vec3(0.8 * tvStatic(bent * 0.45 + n));
+            float tone = random(vec2(n + 3.0, 8.0));
+            c = mix(c, c * mix(vec3(0.75, 0.95, 1.25), vec3(1.25, 0.95, 0.75), tone), 0.6) * 1.12;
+            c *= 0.88 + 0.12 * cos(6.28318 * (q.y + 1.0) * 32.0);
+            return clamp(c * edge * (1.0 - 0.18 * dot(q, q)) + 0.025, 0.0, 1.0);
+        }
+        """,
+    ),
+
+    PHOTOCOPY(
+        "photocopy", "Photocopy",
+        """
+        vec3 filtered(vec2 p) {
+            float tick = floor(uTime * 6.0);
+            float near = 0.0, far = 0.0;
+            for (int i = 0; i < 8; i++) {
+                vec2 d = vec2(cos(float(i) * 0.7854), sin(float(i) * 0.7854));
+                near += luma(source(p + d * 0.004)) / 8.0;
+                far += luma(source(p + d * 0.07)) / 8.0;
+            }
+            float light = near + 1.1 * (near - far);
+            light += 0.30 * (random(floor(p * 210.0) + tick) - 0.5) + 0.05 * sin(p.x * 60.0) * random(vec2(floor(p.x * 30.0), tick));
+            float ink = 1.0 - smoothstep(0.36, 0.46, light);
+            vec3 paper = vec3(0.98, 0.86, 0.10);
+            return mix(paper, vec3(0.06, 0.05, 0.07), ink);
         }
         """,
     ),
