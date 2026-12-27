@@ -6,29 +6,47 @@ import org.junit.Test
 import java.io.File
 
 class FilterTest {
+    private fun reread(vararg filters: Filter) = Filter.of(File(Filter.snippetName(1798205474231, filters.toList())))
+
     @Test
-    fun snippetsRememberTheirFilter() {
-        for (filter in Filter.entries) assertEquals(filter, Filter.of(File(filter.snippetName(1798205474231))))
+    fun snippetsRememberTheirFiltersInOrder() {
+        for (filter in Filter.entries) assertEquals(listOf(filter), reread(filter))
+        assertEquals(listOf(Filter.VHS_GLITCH, Filter.MIRROR), reread(Filter.VHS_GLITCH, Filter.MIRROR))
+        assertEquals(listOf(Filter.MIRROR, Filter.VHS_GLITCH), reread(Filter.MIRROR, Filter.VHS_GLITCH))
     }
 
     @Test
-    fun snippetsFromBeforeTheFiltersHaveNone() =
-        assertEquals(Filter.NONE, Filter.of(File("snippet-1798205474231.mp4")))
+    fun snippetsWithoutFilter() = assertEquals(emptyList<Filter>(), Filter.of(File("snippet-1798205474231.mp4")))
 
     @Test
-    fun unknownFiltersCountAsNone() =
-        assertEquals(Filter.NONE, Filter.of(File("snippet-1798205474231-hologram.mp4")))
+    fun unknownFiltersAreLeftOut() {
+        assertEquals(emptyList<Filter>(), Filter.of(File("snippet-1798205474231-hologram.mp4")))
+        assertEquals(listOf(Filter.PIXEL), Filter.of(File("snippet-1798205474231-hologram-pixel.mp4")))
+    }
+
+    @Test
+    fun tapsKeepTheLatestTwo() {
+        val one = Filter.afterTap(emptyList(), Filter.PIXEL)
+        assertEquals(listOf(Filter.PIXEL), one)
+        val two = Filter.afterTap(one, Filter.MIRROR)
+        assertEquals(listOf(Filter.PIXEL, Filter.MIRROR), two)
+        assertEquals(listOf(Filter.MIRROR, Filter.SUNBURN), Filter.afterTap(two, Filter.SUNBURN))
+        assertEquals(listOf(Filter.MIRROR), Filter.afterTap(two, Filter.PIXEL))
+    }
 
     @Test
     fun idsAreUniqueAndSafeInFileNames() {
         assertEquals(Filter.entries.size, Filter.entries.map { it.id }.toSet().size)
-        for (filter in Filter.entries) assertEquals(true, Regex("[a-z0-9]*").matches(filter.id))
+        for (filter in Filter.entries) assertEquals(true, Regex("[a-z0-9]+").matches(filter.id))
     }
 
     @Test
-    fun snippetsSortByTimeWhateverTheirFilter() {
-        val names = listOf(Filter.FISH_EYE.snippetName(1798205474231), Filter.NONE.snippetName(1798205474232),
-            Filter.BLACK_AND_WHITE.snippetName(1798205474233))
+    fun snippetsSortByTimeWhateverTheirFilters() {
+        val names = listOf(
+            Filter.snippetName(1798205474231, listOf(Filter.FISH_EYE, Filter.PIXEL)),
+            Filter.snippetName(1798205474232, emptyList()),
+            Filter.snippetName(1798205474233, listOf(Filter.BLACK_AND_WHITE)),
+        )
         assertEquals(names, names.sorted())
     }
 

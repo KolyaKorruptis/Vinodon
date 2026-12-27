@@ -12,13 +12,13 @@ import java.io.File
  * `tvStatic(vec2)` (0 to 1).
  * `uStatic` is how much TV static covers the picture (0 to 1): only the last frames of a snippet
  * have it, and only with [endsInStatic].
+ * Up to [MAX_ACTIVE] filters can be on together: the later one then gets the earlier one's
+ * finished picture as its `source`.
  * Nothing may flash fast or across the whole picture: that can trigger seizures.
  *
  * The menu shows them in this order. [id] is part of the snippets' file names, so it must never change.
  */
 enum class Filter(val id: String, val label: String, val glsl: String, val endsInStatic: Boolean = false) {
-    NONE("", "None", "vec3 filtered(vec2 p) { return source(p); }"),
-
     VHS_GLITCH(
         "vhs", "VHS Glitch",
         """
@@ -251,14 +251,22 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
         """,
     );
 
-    /** Name for a new snippet: sorts by time, and remembers its filter. */
-    fun snippetName(timeMs: Long) = "snippet-$timeMs" + (if (this == NONE) "" else "-$id") + ".mp4"
-
     companion object {
-        /** The filter a snippet was recorded with; unknown ones (from a newer version) count as none. */
-        fun of(snippet: File): Filter {
-            val id = snippet.nameWithoutExtension.split("-").getOrNull(2) ?: return NONE
-            return entries.firstOrNull { it.id == id } ?: NONE
-        }
+        const val MAX_ACTIVE = 2
+
+        /**
+         * The active filters after a tap on [tapped], oldest first: an active one goes off, another
+         * one comes on and takes the place of the oldest if there would be too many.
+         */
+        fun afterTap(active: List<Filter>, tapped: Filter): List<Filter> =
+            if (tapped in active) active - tapped else (active + tapped).takeLast(MAX_ACTIVE)
+
+        /** Name for a new snippet: sorts by time, and remembers its filters in their order. */
+        fun snippetName(timeMs: Long, filters: List<Filter>) =
+            (listOf("snippet", "$timeMs") + filters.map { it.id }).joinToString("-") + ".mp4"
+
+        /** The filters a snippet was recorded with; unknown ones (from a newer version) are left out. */
+        fun of(snippet: File): List<Filter> =
+            snippet.nameWithoutExtension.split("-").drop(2).mapNotNull { id -> entries.firstOrNull { it.id == id } }
     }
 }

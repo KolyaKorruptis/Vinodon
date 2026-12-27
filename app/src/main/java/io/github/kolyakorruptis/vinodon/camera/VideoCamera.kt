@@ -70,9 +70,9 @@ class VideoCamera(private val context: Context) {
     private val _lensFacing = MutableStateFlow(CameraSelector.LENS_FACING_BACK)
     val lensFacing: StateFlow<Int> = _lensFacing.asStateFlow()
 
-    /** The filter shown in the preview; recordings themselves stay unfiltered, see [Filter]. */
-    private val _filter = MutableStateFlow(Filter.NONE)
-    val filter: StateFlow<Filter> = _filter.asStateFlow()
+    /** The filters shown in the preview, oldest first; recordings themselves stay unfiltered, see [Filter]. */
+    private val _filters = MutableStateFlow(emptyList<Filter>())
+    val filters: StateFlow<List<Filter>> = _filters.asStateFlow()
     private var previewFilter: PreviewFilter? = null
     private var boundLens: Int? = null
 
@@ -150,9 +150,9 @@ class VideoCamera(private val context: Context) {
         }
 
         // Without a filter, the preview comes straight from the camera.
-        val effect = _filter.value.takeIf { it != Filter.NONE }?.let { filter ->
+        val effect = _filters.value.takeIf { it.isNotEmpty() }?.let { filters ->
             val processor = previewFilter ?: PreviewFilter(onError = ::onFilterError).also { previewFilter = it }
-            processor.filter = filter
+            processor.filters = filters
             processor.deviceRotation = deviceRotation
             processor.mirrored = _lensFacing.value == CameraSelector.LENS_FACING_FRONT
             processor.effect
@@ -219,16 +219,16 @@ class VideoCamera(private val context: Context) {
         // RecordScreen rebinds when lensFacing changes.
     }
 
-    fun setFilter(filter: Filter) {
+    fun setFilters(filters: List<Filter>) {
         if (recording != null) return
-        _filter.value = filter
-        if (filter != Filter.NONE) previewFilter?.filter = filter
-        // RecordScreen rebinds when a filter is switched on or off.
+        _filters.value = filters
+        if (filters.isNotEmpty()) previewFilter?.filters = filters
+        // RecordScreen rebinds when the first filter comes on or the last one goes off.
     }
 
     private fun onFilterError(e: Throwable) {
         Log.e(TAG, "Preview filter failed", e)
-        mainExecutor.execute { _filter.value = Filter.NONE }
+        mainExecutor.execute { _filters.value = emptyList() }
     }
 
     /** When the recording screen is gone for good. */

@@ -15,7 +15,7 @@ class VideoFilter(private val filter: Filter, private val size: Int, private val
 
     private inner class Program(useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity= */ 1) {
         private val program = try {
-            filterProgram(filter, external = false)
+            filterProgram(filter, fromCamera = false, toPreview = false)
         } catch (e: GlUtil.GlException) {
             throw VideoFrameProcessingException(e)
         }

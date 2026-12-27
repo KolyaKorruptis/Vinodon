@@ -9,15 +9,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 
 class Snippet(val file: File, val durationMs: Long) {
-    val filter: Filter get() = Filter.of(file)
+    val filters: List<Filter> get() = Filter.of(file)
 }
 
 /**
  * The unfinished recording: one MP4 per press of the record button, in [dir].
  *
  * The folder is the whole state. File names are creation timestamps, so sorting by name gives
- * the recording order; they also name the snippet's filter. Each MP4 carries its own duration and rotation. A file the app was
- * killed in the middle of writing has no readable duration and is dropped on the next start.
+ * the recording order; they also name the snippet's filters. Each MP4 carries its own duration and
+ * rotation. A file the app was killed in the middle of writing has no readable duration and is
+ * dropped on the next start.
  */
 class Session(private val dir: File) {
 
@@ -26,9 +27,9 @@ class Session(private val dir: File) {
 
     val totalMs: Long get() = _snippets.value.sumOf { it.durationMs }
 
-    fun newSnippetFile(filter: Filter): File {
+    fun newSnippetFile(filters: List<Filter>): File {
         dir.mkdirs()
-        return File(dir, filter.snippetName(System.currentTimeMillis()))
+        return File(dir, Filter.snippetName(System.currentTimeMillis(), filters))
     }
 
     /** Adds a finished recording, or deletes it if it holds no usable video. */

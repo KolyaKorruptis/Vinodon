@@ -28,9 +28,9 @@ import java.util.concurrent.Executor
  */
 class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor {
 
-    /** Can be changed at any time; the next frame uses it. */
+    /** Applied in this order. Can be changed at any time, but not to none; the next frame uses it. */
     @Volatile
-    var filter = Filter.NONE
+    var filters = emptyList<Filter>()
 
     /** How the phone is held, as a Surface.ROTATION_* value. */
     @Volatile
@@ -51,8 +51,9 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
     private var display: EGLDisplay? = null
     private var context: EGLContext? = null
     private var placeholder: EGLSurface? = null
-    private var program: GlProgram? = null
-    private var programFilter: Filter? = null
+    private var programs = emptyList<GlProgram>()
+    private var programFilters = emptyList<Filter>()
+    private val between = mutableListOf<SquareTexture>()
     private var input: SurfaceTexture? = null
     private val outputs = mutableMapOf<SurfaceOutput, EGLSurface>()
     private val textureMatrix = FloatArray(16)
@@ -116,23 +117,33 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
         try {
             texture.updateTexImage()
             texture.getTransformMatrix(textureMatrix)
-            val program = programFor(filter)
+            val programs = programsFor(filters)
+            if (programs.isEmpty()) return
             for ((output, eglSurface) in outputs) {
                 val size = output.size
                 GlUtil.focusEglSurface(display!!, context!!, eglSurface, size.width, size.height)
+                val steps = texturesBetween(programs.size - 1, minOf(size.width, size.height))
                 output.updateTransformMatrix(outputMatrix, textureMatrix)
                 val square = squareScale(size.width, size.height)
-                program.use()
-                program.setSamplerTexIdUniform("uTexture", textureId, 0)
-                program.setFloatsUniform("uMatrix", outputMatrix)
-                program.setFloatsUniform("uIn", square)
-                program.setFloatsUniform("uOut", square)
-                program.setFloatsUniform("uUp", upOnScreen(deviceRotation))
-                program.setFloatsUniform("uSide", floatArrayOf(if (mirrored) -1f else 1f))
-                program.setFloatsUniformIfPresent("uTime", floatArrayOf((started / 1_000_000 % 600_000) / 1000f))
-                program.bindAttributesAndUniforms()
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-                GlUtil.checkGlError()
+                programs.forEachIndexed { i, program ->
+                    val target = steps.getOrNull(i)
+                    if (target != null) {
+                        GlUtil.focusFramebufferUsingCurrentContext(target.framebuffer, target.size, target.size)
+                    } else if (i > 0) {
+                        GlUtil.focusEglSurface(display!!, context!!, eglSurface, size.width, size.height)
+                    }
+                    program.use()
+                    program.setSamplerTexIdUniform("uTexture", if (i == 0) textureId else steps[i - 1].texture, 0)
+                    program.setFloatsUniformIfPresent("uMatrix", outputMatrix)
+                    program.setFloatsUniform("uIn", if (i == 0) square else WHOLE)
+                    program.setFloatsUniform("uOut", if (target == null) square else WHOLE)
+                    program.setFloatsUniformIfPresent("uUp", upOnScreen(deviceRotation))
+                    program.setFloatsUniformIfPresent("uSide", floatArrayOf(if (mirrored) -1f else 1f))
+                    program.setFloatsUniformIfPresent("uTime", floatArrayOf((started / 1_000_000 % 600_000) / 1000f))
+                    program.bindAttributesAndUniforms()
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                    GlUtil.checkGlError()
+                }
                 EGLExt.eglPresentationTimeANDROID(display, eglSurface, texture.timestamp)
                 EGL14.eglSwapBuffers(display, eglSurface)
             }
@@ -144,13 +155,37 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
         if (BuildConfig.DEBUG) logStats(started, request)
     }
 
-    private fun programFor(filter: Filter): GlProgram {
-        program?.let { if (programFilter == filter) return it else it.delete() }
-        program = null
-        return filterProgram(filter, external = true).also {
-            program = it
-            programFilter = filter
+    /** One program per filter: the first reads the camera, the last draws on the screen. */
+    private fun programsFor(filters: List<Filter>): List<GlProgram> {
+        if (programFilters == filters) return programs
+        programs.forEach { it.delete() }
+        programs = emptyList()
+        programFilters = emptyList()
+        programs = filters.mapIndexed { i, filter ->
+            filterProgram(filter, fromCamera = i == 0, toPreview = i == filters.lastIndex)
         }
+        programFilters = filters
+        return programs
+    }
+
+    /** What one filter hands to the next: an upright square picture. */
+    private class SquareTexture(val size: Int) {
+        val texture = GlUtil.createTexture(size, size, /* useHighPrecisionColorComponents= */ false)
+        val framebuffer = GlUtil.createFboForTexture(texture)
+
+        fun delete() {
+            GlUtil.deleteFbo(framebuffer)
+            GlUtil.deleteTexture(texture)
+        }
+    }
+
+    private fun texturesBetween(count: Int, size: Int): List<SquareTexture> {
+        if (between.size != count || between.any { it.size != size }) {
+            between.forEach { it.delete() }
+            between.clear()
+            repeat(count) { between += SquareTexture(size) }
+        }
+        return between
     }
 
     private fun logStats(startedNanos: Long, request: SurfaceRequest) {
@@ -161,7 +196,7 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
         if (statsFrames > 90) {
             Log.d(
                 TAG, "%s: %.1f fps, %.1f ms per frame, camera %s, outputs %s".format(
-                    programFilter, (statsFrames - 1) * 1e9f / (now - statsSince), statsDrawMs / statsFrames,
+                    programFilters, (statsFrames - 1) * 1e9f / (now - statsSince), statsDrawMs / statsFrames,
                     request.resolution, outputs.keys.map { it.size },
                 )
             )
@@ -175,7 +210,8 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
         handler.post {
             input = null
             outputs.keys.toList().forEach { removeOutput(it) }
-            program?.delete()
+            programs.forEach { it.delete() }
+            between.forEach { it.delete() }
             if (context != null) {
                 GlUtil.destroyEglSurface(display, placeholder)
                 GlUtil.destroyEglContext(display, context)
@@ -193,5 +229,6 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
 
     private companion object {
         const val TAG = "PreviewFilter"
+        val WHOLE = floatArrayOf(1f, 1f)
     }
 }

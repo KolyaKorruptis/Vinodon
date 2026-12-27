@@ -18,7 +18,6 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import io.github.kolyakorruptis.vinodon.Config
-import io.github.kolyakorruptis.vinodon.filter.Filter
 import io.github.kolyakorruptis.vinodon.filter.VideoFilter
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
@@ -51,7 +50,7 @@ sealed interface StitchState {
  * re-encodes: snippets from different cameras and orientations can't be joined losslessly.
  * Output: H.264 High in standard colour range + AAC, which Mastodon accepts without converting it again.
  *
- * Each snippet gets the filter that was on while it was recorded. Some end in a moment
+ * Each snippet gets the filters that were on while it was recorded. Some end in a moment
  * of TV static, with its hiss.
  *
  * The sound of each snippet is levelled on its own first (measured, then brought to the same
@@ -76,7 +75,7 @@ class Stitcher(
         scope.launch {
             val gains = withContext(Dispatchers.IO) { snippets.map { AudioAnalysis.levellingGain(it.file) } }
             val statics = withContext(Dispatchers.IO) {
-                snippets.map { if (it.filter.endsInStatic) staticAfterUs(it.file, it.durationMs) else null }
+                snippets.map { if (it.filters.any { f -> f.endsInStatic }) staticAfterUs(it.file, it.durationMs) else null }
             }
             Log.i(TAG, "Snippet gains: " + gains.joinToString { "%.2f".format(it) })
             export(snippets, gains, statics, onSuccess)
@@ -89,14 +88,17 @@ class Stitcher(
         )
         val items = snippets.mapIndexed { i, snippet ->
             val gain = gains[i]
-            val picture = if (snippet.filter == Filter.NONE) square else VideoFilter(snippet.filter, Config.OUTPUT_SIZE, statics[i])
+            // The first filter also cuts out the square.
+            val picture = snippet.filters
+                .map { VideoFilter(it, Config.OUTPUT_SIZE, if (it.endsInStatic) statics[i] else null) }
+                .ifEmpty { listOf(square) }
             val sound = listOfNotNull(
                 if (gain != 1f) LevellingAudioProcessor(gain) else null,
                 statics[i]?.let { HissAudioProcessor(it) },
             )
             val audio = if (sound.isEmpty()) sound else listOf(ToInt16PcmAudioProcessor()) + sound
             EditedMediaItem.Builder(MediaItem.fromUri(snippet.file.toURI().toString()))
-                .setEffects(Effects(audio, listOf(picture)))
+                .setEffects(Effects(audio, picture))
                 .build()
         }
         // Declaring both track types makes Transformer fill snippets without sound (recorded

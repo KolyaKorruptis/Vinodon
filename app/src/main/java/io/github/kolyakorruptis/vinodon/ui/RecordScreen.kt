@@ -82,6 +82,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,8 +110,8 @@ fun RecordScreen(
     val maxMs by vm.maxTotalMs.collectAsState()
     val diagnostics by vm.camera.diagnostics.collectAsState()
 
-    val filter by vm.camera.filter.collectAsState()
-    LaunchedEffect(lensFacing, filter != Filter.NONE) { vm.camera.bind(owner) }
+    val filters by vm.camera.filters.collectAsState()
+    LaunchedEffect(lensFacing, filters.isNotEmpty()) { vm.camera.bind(owner) }
     LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
 
     // The screen stays portrait; icons turn with the phone, and so does each recording.
@@ -140,7 +143,7 @@ fun RecordScreen(
             .navigationBarsPadding()
     ) {
         MainTopBar(onHome = null, enabled = !isRecording, onOpenVideos = onOpenVideos, onOpenSettings = onOpenSettings) {
-            FilterButton(filter, enabled = !isRecording, onSelect = vm.camera::setFilter)
+            FilterButton(filters, enabled = !isRecording, onChange = vm.camera::setFilters)
         }
 
         Box(
@@ -238,40 +241,68 @@ private fun ZoomLabel(text: String?, modifier: Modifier) {
     }
 }
 
-/** Opens the list of filters; while one is on, it shows that filter's icon, coloured. */
+/** Opens the list of filters; while some are on, it shows their icons side by side, coloured. */
 @Composable
-private fun FilterButton(selected: Filter, enabled: Boolean, onSelect: (Filter) -> Unit) {
+private fun FilterButton(active: List<Filter>, enabled: Boolean, onChange: (List<Filter>) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, enabled = enabled) {
-            Icon(
-                if (selected == Filter.NONE) Icons.Filled.PhotoFilter else selected.icon,
-                if (selected == Filter.NONE) "Filters" else "Filters, ${selected.label} is on",
-                tint = if (selected != Filter.NONE && enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            )
+        IconButton(
+            onClick = { open = true },
+            // Wider for a second icon, with the same space around them.
+            modifier = if (active.size > 1) Modifier.width(68.dp) else Modifier,
+            enabled = enabled,
+        ) {
+            if (active.isEmpty()) {
+                Icon(Icons.Filled.PhotoFilter, "Filters")
+            } else {
+                val description = "Filters, on: " + active.joinToString { it.label }
+                Row(
+                    Modifier.semantics { contentDescription = description },
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    active.forEach {
+                        Icon(it.icon, null, tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+                    }
+                }
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            FilterItem("None", Icons.Filled.Block, active.isEmpty()) {
+                open = false
+                onChange(emptyList())
+            }
             Filter.entries.forEach { filter ->
-                val color = if (filter == selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                DropdownMenuItem(
-                    text = { Text(filter.label) },
-                    leadingIcon = { Icon(filter.icon, null) },
-                    trailingIcon = { if (filter == selected) Icon(Icons.Filled.Check, "Selected") },
-                    colors = MenuDefaults.itemColors(textColor = color, leadingIconColor = color, trailingIconColor = color),
-                    onClick = {
-                        open = false
-                        onSelect(filter)
-                    },
-                )
+                // With two, their order changes the picture.
+                val number = if (active.size > 1 && filter in active) active.indexOf(filter) + 1 else null
+                FilterItem(filter.label, filter.icon, filter in active, number) {
+                    open = false
+                    onChange(Filter.afterTap(active, filter))
+                }
             }
         }
     }
 }
 
+/** An active one has a coloured background; [number] is its place in the order, if that matters. */
+@Composable
+private fun FilterItem(label: String, icon: ImageVector, active: Boolean, number: Int? = null, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val color = if (active) scheme.onPrimary else scheme.onSurface
+    DropdownMenuItem(
+        text = { Text(label) },
+        leadingIcon = { Icon(icon, null) },
+        trailingIcon = number?.let { { Text("$it", style = MaterialTheme.typography.labelLarge) } },
+        modifier = Modifier
+            .background(if (active) scheme.primary else Color.Transparent)
+            .semantics { selected = active },
+        colors = MenuDefaults.itemColors(textColor = color, leadingIconColor = color, trailingIconColor = color),
+        onClick = onClick,
+    )
+}
+
 /** A picture to remember the filter by. */
 private val Filter.icon: ImageVector
     get() = when (this) {
-        Filter.NONE -> Icons.Filled.Block
         Filter.VHS_GLITCH -> Icons.Filled.Voicemail // looks like the two reels of a cassette
         Filter.SUNBURN -> Icons.Filled.WbSunny
         Filter.TV_WALL -> Icons.Filled.LiveTv

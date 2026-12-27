@@ -13,20 +13,21 @@ void main() {
 """
 
 /**
- * The fragment shader around [Filter.glsl]. [external] is for the camera's frames, which need their
- * own sampler type and a matrix; otherwise the input is an ordinary texture.
+ * The fragment shader around [Filter.glsl]. [fromCamera] is for the camera's frames, which need
+ * their own sampler type and a matrix; otherwise the input is an ordinary, upright texture.
+ * [toPreview] is for drawing on the screen; otherwise the output is upright.
  * uOut and uIn scale the centre square to the whole output and input frame. The preview stays
  * portrait and mirrors selfies, the recording doesn't: uUp is the direction on the screen that is
  * up in the recording, and uSide is -1 for a mirrored preview, so both look the same.
  */
-internal fun fragmentShader(filter: Filter, external: Boolean): String {
-    val header = if (external) "#extension GL_OES_EGL_image_external : require\n" else ""
-    val sampler = if (external) "samplerExternalOES" else "sampler2D"
-    val matrix = if (external) "uniform mat4 uMatrix;" else ""
+internal fun fragmentShader(filter: Filter, fromCamera: Boolean, toPreview: Boolean): String {
+    val header = if (fromCamera) "#extension GL_OES_EGL_image_external : require\n" else ""
+    val sampler = if (fromCamera) "samplerExternalOES" else "sampler2D"
+    val matrix = if (fromCamera) "uniform mat4 uMatrix;" else ""
     // In the preview: from the upright square to the one on the screen, and back.
-    val toScreen = if (external) "p.x *= uSide; p = vec2(p.x * uUp.y + p.y * uUp.x, p.y * uUp.y - p.x * uUp.x);" else ""
-    val toUpright = if (external) "p = vec2((p.x * uUp.y - p.y * uUp.x) * uSide, dot(p, uUp));" else ""
-    val coordinate = if (external) "(uMatrix * vec4(uv, 0.0, 1.0)).xy" else "uv"
+    val toScreen = if (fromCamera) "p.x *= uSide; p = vec2(p.x * uUp.y + p.y * uUp.x, p.y * uUp.y - p.x * uUp.x);" else ""
+    val toUpright = if (toPreview) "p = vec2((p.x * uUp.y - p.y * uUp.x) * uSide, dot(p, uUp));" else ""
+    val coordinate = if (fromCamera) "(uMatrix * vec4(uv, 0.0, 1.0)).xy" else "uv"
     return header + """
 precision highp float;
 uniform $sampler uTexture;
@@ -35,7 +36,7 @@ uniform vec2 uOut;
 uniform vec2 uIn;
 uniform float uTime;
 uniform float uStatic;
-${if (external) "uniform vec2 uUp;\nuniform float uSide;" else ""}
+${if (fromCamera || toPreview) "uniform vec2 uUp;\nuniform float uSide;" else ""}
 varying vec2 vPosition;
 float luma(vec3 color) { return dot(color, vec3(0.299, 0.587, 0.114)); }
 float random(vec2 seed) {
@@ -66,8 +67,8 @@ void main() {
 """
 }
 
-internal fun filterProgram(filter: Filter, external: Boolean) =
-    GlProgram(VERTEX_SHADER, fragmentShader(filter, external)).apply {
+internal fun filterProgram(filter: Filter, fromCamera: Boolean, toPreview: Boolean) =
+    GlProgram(VERTEX_SHADER, fragmentShader(filter, fromCamera, toPreview)).apply {
         setBufferAttribute("aPosition", GlUtil.getNormalizedCoordinateBounds(), GlUtil.HOMOGENEOUS_COORDINATE_VECTOR_SIZE)
     }
 
