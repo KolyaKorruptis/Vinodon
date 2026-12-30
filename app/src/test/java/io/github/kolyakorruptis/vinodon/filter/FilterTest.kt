@@ -19,6 +19,18 @@ class FilterTest {
     fun snippetsWithoutFilter() = assertEquals(emptyList<Filter>(), Filter.of(File("snippet-1798205474231.mp4")))
 
     @Test
+    fun snippetsRememberWhenTheyStarted() {
+        val name = Filter.withStart(Filter.snippetName(1798205474231, listOf(Filter.TV_WALL, Filter.CUT_UP)), 1_234_567)
+        assertEquals("snippet-1798205474231-tvwall-cutup-t34567.mp4", name)
+        assertEquals(34_567L, Filter.startOf(File(name)))
+        assertEquals(listOf(Filter.TV_WALL, Filter.CUT_UP), Filter.of(File(name)))
+        // The preview's clock and the snippet's agree, also across the 10 minutes.
+        assertEquals(Filter.clock(1_234_567 + 1000), Filter.clock(Filter.startOf(File(name))!! + 1000), 0f)
+        assertEquals(Filter.clock(1_199_500 + 1000), Filter.clock(1_199_500 % 600_000 + 1000), 0f)
+        assertEquals(null, Filter.startOf(File("snippet-1798205474231-tvwall.mp4")))
+    }
+
+    @Test
     fun unknownFiltersAreLeftOut() {
         assertEquals(emptyList<Filter>(), Filter.of(File("snippet-1798205474231-hologram.mp4")))
         assertEquals(listOf(Filter.PIXEL), Filter.of(File("snippet-1798205474231-hologram-pixel.mp4")))

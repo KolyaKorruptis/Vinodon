@@ -55,8 +55,8 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
     fun press() {
         if (session.totalMs >= maxTotalMs.value) return
-        camera.startRecording(session.newSnippetFile(camera.filters.value)) { file ->
-            session.add(file)
+        camera.startRecording(session.newSnippetFile(camera.filters.value)) { file, startMs ->
+            session.add(file, startMs)
             if (finishWhenSaved) {
                 finishWhenSaved = false
                 finish()

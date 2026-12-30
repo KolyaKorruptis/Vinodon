@@ -9,8 +9,16 @@ import androidx.media3.effect.BaseGlShaderProgram
 import androidx.media3.effect.GlEffect
 import androidx.media3.effect.GlShaderProgram
 
-/** Applies [filter] while stitching: takes the frame's centre square and puts out [size] x [size] pixels. */
-class VideoFilter(private val filter: Filter, private val size: Int, private val staticAfterUs: Long? = null) : GlEffect {
+/**
+ * Applies [filter] while stitching: takes the frame's centre square and puts out [size] x [size] pixels.
+ * [startMs] is the filter clock at the first frame, see [Filter.startOf].
+ */
+class VideoFilter(
+    private val filter: Filter,
+    private val size: Int,
+    private val startMs: Long? = null,
+    private val staticAfterUs: Long? = null,
+) : GlEffect {
     override fun toGlShaderProgram(context: Context, useHdr: Boolean): GlShaderProgram = Program(useHdr)
 
     private inner class Program(useHdr: Boolean) : BaseGlShaderProgram(useHdr, /* texturePoolCapacity= */ 1) {
@@ -24,9 +32,8 @@ class VideoFilter(private val filter: Filter, private val size: Int, private val
         private var staticFrames = 0
 
         /** The first static frame still shows some of the picture. */
-        private fun staticAt(timeUs: Long): Float {
-            val first = firstFrameUs ?: timeUs.also { firstFrameUs = it }
-            if (staticAfterUs == null || timeUs - first < staticAfterUs) return 0f
+        private fun staticAt(sinceFirstUs: Long): Float {
+            if (staticAfterUs == null || sinceFirstUs < staticAfterUs) return 0f
             return if (staticFrames++ == 0) 0.6f else 1f
         }
 
@@ -37,11 +44,13 @@ class VideoFilter(private val filter: Filter, private val size: Int, private val
         }
 
         override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
+            val sinceFirstUs = presentationTimeUs - (firstFrameUs ?: presentationTimeUs.also { firstFrameUs = it })
+            val time = if (startMs == null) presentationTimeUs / 1e6f else Filter.clock(startMs + sinceFirstUs / 1000)
             try {
                 program.use()
                 program.setSamplerTexIdUniform("uTexture", inputTexId, 0)
-                program.setFloatsUniformIfPresent("uTime", floatArrayOf(presentationTimeUs / 1e6f))
-                program.setFloatsUniformIfPresent("uStatic", floatArrayOf(staticAt(presentationTimeUs)))
+                program.setFloatsUniformIfPresent("uTime", floatArrayOf(time))
+                program.setFloatsUniformIfPresent("uStatic", floatArrayOf(staticAt(sinceFirstUs)))
                 program.bindAttributesAndUniforms()
                 GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                 GlUtil.checkGlError()

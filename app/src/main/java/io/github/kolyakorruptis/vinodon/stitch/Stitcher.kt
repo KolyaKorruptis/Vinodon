@@ -90,7 +90,7 @@ class Stitcher(
             val gain = gains[i]
             // The first filter also cuts out the square.
             val picture = snippet.filters
-                .map { VideoFilter(it, Config.OUTPUT_SIZE, if (it.endsInStatic) statics[i] else null) }
+                .map { VideoFilter(it, Config.OUTPUT_SIZE, snippet.startMs, if (it.endsInStatic) statics[i] else null) }
                 .ifEmpty { listOf(square) }
             val sound = listOfNotNull(
                 if (gain != 1f) LevellingAudioProcessor(gain) else null,

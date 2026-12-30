@@ -365,6 +365,22 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
         fun snippetName(timeMs: Long, filters: List<Filter>) =
             (listOf("snippet", "$timeMs") + filters.map { it.id }).joinToString("-") + ".mp4"
 
+        private const val CLOCK_ROUND_MS = 600_000L
+
+        /** `uTime` for a moment given in ms of [android.os.SystemClock.elapsedRealtime]; starts again every 10 minutes. */
+        fun clock(elapsedMs: Long): Float = (elapsedMs % CLOCK_ROUND_MS) / 1000f
+
+        /** [name] with the moment of the snippet's first frame added, so that the video repeats what the preview showed. */
+        fun withStart(name: String, elapsedMs: Long) =
+            name.removeSuffix(".mp4") + "-t${elapsedMs % CLOCK_ROUND_MS}.mp4"
+
+        /** The moment added by [withStart], for [clock]; null if there is none (from an older version). */
+        fun startOf(snippet: File): Long? =
+            snippet.nameWithoutExtension.split("-").drop(2).firstNotNullOfOrNull { START.matchEntire(it) }
+                ?.groupValues?.get(1)?.toLongOrNull()
+
+        private val START = Regex("t([0-9]+)")
+
         /** The filters a snippet was recorded with; unknown ones (from a newer version) are left out. */
         fun of(snippet: File): List<Filter> =
             snippet.nameWithoutExtension.split("-").drop(2).mapNotNull { id -> entries.firstOrNull { it.id == id } }

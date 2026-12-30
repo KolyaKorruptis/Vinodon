@@ -249,10 +249,11 @@ class VideoCamera(private val context: Context) {
 
     /**
      * Starts recording into [file]. [onFinished] gets the file once it is finalized (the session
-     * checks whether it holds usable video: very short presses can end up empty).
+     * checks whether it holds usable video: very short presses can end up empty), and when its first
+     * frame was taken (elapsedRealtime).
      */
     @SuppressLint("MissingPermission")
-    fun startRecording(file: File, onFinished: (File) -> Unit) {
+    fun startRecording(file: File, onFinished: (File, Long?) -> Unit) {
         val video = videoCapture ?: return
         if (recording != null) return
         applyRotation()
@@ -260,6 +261,9 @@ class VideoCamera(private val context: Context) {
         val pressedAt = SystemClock.elapsedRealtime()
         var startMs = -1L
         var firstDataMs = -1L
+        // CameraX doesn't tell when the first frame was taken. "Now minus the recorded length" is
+        // that moment plus the delay of the report, so the smallest value is the closest.
+        var firstFrameAt: Long? = null
         val pending = video.output.prepareRecording(context, FileOutputOptions.Builder(file).build())
         if (hasAudioPermission()) pending.withAudioEnabled()
 
@@ -269,6 +273,10 @@ class VideoCamera(private val context: Context) {
                     is VideoRecordEvent.Start -> startMs = SystemClock.elapsedRealtime() - pressedAt
                     is VideoRecordEvent.Status -> {
                         val ms = event.recordingStats.recordedDurationNanos / 1_000_000
+                        if (ms > 0) {
+                            val at = SystemClock.elapsedRealtime() - ms
+                            firstFrameAt = minOf(firstFrameAt ?: at, at)
+                        }
                         if (firstDataMs < 0 && ms > 0) {
                             firstDataMs = SystemClock.elapsedRealtime() - pressedAt
                             latencyInfo = "press→start $startMs ms, press→first data $firstDataMs ms"
@@ -279,7 +287,7 @@ class VideoCamera(private val context: Context) {
                     is VideoRecordEvent.Finalize -> {
                         if (event.hasError()) Log.w(TAG, "Finalize error ${event.error}", event.cause)
                         _currentMs.value = 0
-                        onFinished(file)
+                        onFinished(file, firstFrameAt)
                     }
                 }
             }

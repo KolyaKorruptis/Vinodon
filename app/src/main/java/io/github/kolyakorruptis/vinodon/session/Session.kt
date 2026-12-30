@@ -10,13 +10,15 @@ import java.io.File
 
 class Snippet(val file: File, val durationMs: Long) {
     val filters: List<Filter> get() = Filter.of(file)
+    val startMs: Long? get() = Filter.startOf(file)
 }
 
 /**
  * The unfinished recording: one MP4 per press of the record button, in [dir].
  *
  * The folder is the whole state. File names are creation timestamps, so sorting by name gives
- * the recording order; they also name the snippet's filters. Each MP4 carries its own duration and
+ * the recording order; they also name the snippet's filters and where
+ * those were in their movement. Each MP4 carries its own duration and
  * rotation. A file the app was killed in the middle of writing has no readable duration and is
  * dropped on the next start.
  */
@@ -32,14 +34,18 @@ class Session(private val dir: File) {
         return File(dir, Filter.snippetName(System.currentTimeMillis(), filters))
     }
 
-    /** Adds a finished recording, or deletes it if it holds no usable video. */
-    fun add(file: File) {
+    /**
+     * Adds a finished recording, or deletes it if it holds no usable video. [startMs] is when its
+     * first frame was taken (elapsedRealtime), if known.
+     */
+    fun add(file: File, startMs: Long?) {
         val duration = readDurationMs(file)
         if (duration <= 0) {
             file.delete()
             return
         }
-        _snippets.value = _snippets.value + Snippet(file, duration)
+        val named = startMs?.let { File(dir, Filter.withStart(file.name, it)) }?.takeIf { file.renameTo(it) } ?: file
+        _snippets.value = _snippets.value + Snippet(named, duration)
     }
 
     fun undo() {

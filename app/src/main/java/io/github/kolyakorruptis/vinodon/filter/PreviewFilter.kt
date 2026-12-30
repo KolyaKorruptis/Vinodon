@@ -139,7 +139,7 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
                     program.setFloatsUniform("uOut", if (target == null) square else WHOLE)
                     program.setFloatsUniformIfPresent("uUp", upOnScreen(deviceRotation))
                     program.setFloatsUniformIfPresent("uSide", floatArrayOf(if (mirrored) -1f else 1f))
-                    program.setFloatsUniformIfPresent("uTime", floatArrayOf((started / 1_000_000 % 600_000) / 1000f))
+                    program.setFloatsUniformIfPresent("uTime", floatArrayOf(Filter.clock(started / 1_000_000)))
                     program.bindAttributesAndUniforms()
                     GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
                     GlUtil.checkGlError()
