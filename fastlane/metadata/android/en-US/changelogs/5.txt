@@ -1,0 +1,3 @@
+* New filters: Cut-Up, Kaleidoscope and Disco Ball
+* The filters are now in a strip above the record button: swipe to see them all, tap to turn them on and off
+* New setting: hide the filters
