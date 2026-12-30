@@ -168,11 +168,10 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
         // Beyond the edge, the picture starts again, mirrored.
         vec2 folded(vec2 p) { return 1.0 - abs(mod(p + 1.0, 4.0) - 2.0); }
         vec3 filtered(vec2 p) {
-            // Every 2.6 seconds the picture is cut into other strips; they slide apart, hold and snap
-            // back. By turns rows, columns and diagonals (from bottom left to top right).
+            // Every 2.6 seconds the picture is cut into other strips, which keep sliding apart until
+            // the next cut. By turns rows, columns and diagonals (from bottom left to top right).
             float cut = floor(uTime / 2.6), part = fract(uTime / 2.6);
-            float apart = smoothstep(0.04, 0.22, part) * (1.0 - smoothstep(0.88, 0.94, part));
-            float creep = apart * (0.6 + 0.6 * part);
+            float creep = 0.6 + 0.6 * part;
             float kind = mod(cut, 3.0);
             float a = kind < 1.0 ? 0.0 : kind < 2.0 ? 1.5708 : -0.6;
             // 4 to 8 strips of different widths.
@@ -185,16 +184,16 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
             float n = random(vec2(piece + 12.0, cut + 13.0));
             q.x += (mod(piece, 2.0) * 2.0 - 1.0) * (0.15 + 0.55 * n) * creep;
             // Some show the picture close up.
-            if (random(vec2(piece + 31.0, cut)) > 0.65) q *= mix(1.0, 0.55, apart);
+            if (random(vec2(piece + 31.0, cut)) > 0.65) q *= 0.55;
             q = swung(q, -a);
             vec3 c = source(folded(q));
             // Some pieces are printed in one loud colour.
-            float ink = step(0.62, random(vec2(piece + 7.0, cut + 3.0))) * apart;
+            float ink = step(0.62, random(vec2(piece + 7.0, cut + 3.0)));
             float which = floor(5.0 * random(vec2(cut + 1.0, piece + 50.0)));
             vec3 paper = which < 1.0 ? vec3(1.0, 0.85, 0.10) : which < 2.0 ? vec3(1.0, 0.30, 0.42)
                 : which < 3.0 ? vec3(0.25, 0.85, 0.95) : which < 4.0 ? vec3(0.55, 0.95, 0.30) : vec3(0.96, 0.94, 0.88);
             c = mix(c, mix(vec3(0.06, 0.05, 0.10), paper, smoothstep(0.12, 0.80, luma(c))), ink);
-            return clamp(c * mix(1.0, smoothstep(0.004, 0.012, line), apart), 0.0, 1.0);
+            return clamp(c * smoothstep(0.004, 0.012, line), 0.0, 1.0);
         }
         """,
     ),
