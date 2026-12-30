@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.VideogameAsset
+import androidx.compose.material.icons.filled.Vignette
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Voicemail
 import androidx.compose.material.icons.filled.WbSunny
@@ -149,6 +150,7 @@ private val Filter.icon: ImageVector
         Filter.PSYCHEDELIC -> Icons.Filled.Cyclone
         Filter.PIXEL -> Icons.Filled.VideogameAsset
         Filter.BLACK_AND_WHITE -> Icons.Filled.Contrast
+        Filter.VIGNETTE -> Icons.Filled.Vignette
         Filter.MIRROR -> Icons.Filled.Flip
         Filter.FISH_EYE -> Icons.Filled.Visibility
     }

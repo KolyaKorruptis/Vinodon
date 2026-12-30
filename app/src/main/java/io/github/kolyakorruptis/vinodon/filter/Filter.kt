@@ -115,7 +115,7 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
             float light = luma(c);
             c = mix(vec3(light), c, 1.45) + vec3(-0.05, 0.05, 0.02) * (1.0 - light);
             c += 0.07 * (random(floor(p * 300.0) + floor(uTime * 15.0)) - 0.5);
-            return clamp(c * (1.08 - 0.45 * pow(length(p), 2.5)), 0.0, 1.0);
+            return clamp(c * 1.08, 0.0, 1.0);
         }
         """,
     ),
@@ -330,6 +330,16 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
             float grey = luma(source(p));
             // A little more contrast than a plain conversion, which looks flat.
             return vec3(mix(grey, smoothstep(0.0, 1.0, grey), 0.5));
+        }
+        """,
+    ),
+
+    VIGNETTE(
+        "vignette", "Vignette",
+        """
+        vec3 filtered(vec2 p) {
+            // Darker towards the corners, like an old lens.
+            return source(p) * max(0.0, 1.0 - 0.42 * pow(length(p), 2.5));
         }
         """,
     ),

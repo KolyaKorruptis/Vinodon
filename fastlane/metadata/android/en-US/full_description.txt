@@ -4,7 +4,7 @@ Hold the red button to record, let go to pause. Record as many snippets as you l
 
 * Switch between front and back camera, and pinch to zoom, using all the lenses your phone offers
 * Stabilized video where your phone supports it
-* Filters: VHS Glitch, Sunburn, TV Wall, Cut-Up, Kaleidoscope, Disco Ball, Photocopy, Psychedelic Colors, Pixel, Black and White, Mirror and Fish Eye, up to two at a time
+* Filters: VHS Glitch, Sunburn, TV Wall, Cut-Up, Kaleidoscope, Disco Ball, Photocopy, Psychedelic Colors, Pixel, Black and White, Vignette, Mirror and Fish Eye, up to two at a time
 * Share and post each video muted, with its original sound, or with a song from your phone
 
 <b>Posting to Mastodon</b>
