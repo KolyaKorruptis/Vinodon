@@ -1,0 +1,3 @@
+* New filter: Vignette (it used to be part of Sunburn)
+* Cut-Up switches directly from one cut to the next
+* Moving filters look the same in the finished video as while filming
