@@ -18,45 +18,32 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Contrast
-import androidx.compose.material.icons.filled.Cyclone
-import androidx.compose.material.icons.filled.Flip
-import androidx.compose.material.icons.filled.LiveTv
-import androidx.compose.material.icons.filled.PhotoFilter
 import androidx.compose.material.icons.filled.Pinch
-import androidx.compose.material.icons.filled.Print
-import androidx.compose.material.icons.filled.VideogameAsset
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.Voicemail
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,9 +69,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -92,7 +76,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kolyakorruptis.vinodon.BuildConfig
 import io.github.kolyakorruptis.vinodon.RecordingLimit
-import io.github.kolyakorruptis.vinodon.filter.Filter
 
 @Composable
 fun RecordScreen(
@@ -136,89 +119,110 @@ fun RecordScreen(
         )
     }
 
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
     ) {
-        MainTopBar(onHome = null, enabled = !isRecording, onOpenVideos = onOpenVideos, onOpenSettings = onOpenSettings) {
-            FilterButton(filters, enabled = !isRecording, onChange = vm.camera::setFilters)
-        }
+        // On short screens the filters go without their names, and if that isn't enough, the
+        // preview gets smaller, so that the record button always fits.
+        val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val spare = maxHeight - statusBar - TOP_BAR_HEIGHT - maxWidth - PROGRESS_HEIGHT - RECORD_ROW_HEIGHT
+        val filterNames = spare >= STRIP_HEIGHT
+        val previewSize = maxWidth - (STRIP_HEIGHT_NO_NAMES - spare).coerceAtLeast(0.dp)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            MainTopBar(onHome = null, enabled = !isRecording, onOpenVideos = onOpenVideos, onOpenSettings = onOpenSettings)
 
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clipToBounds()
-                .background(Color.DarkGray)
-        ) {
-            surfaceRequest?.let { request ->
-                CameraXViewfinder(
-                    surfaceRequest = request,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, _, zoom, _ -> vm.pinch(zoom) }
-                        },
-                    contentScale = ContentScale.Crop,
+            Box(
+                Modifier
+                    .size(previewSize)
+                    .clipToBounds()
+                    .background(Color.DarkGray)
+            ) {
+                surfaceRequest?.let { request ->
+                    CameraXViewfinder(
+                        surfaceRequest = request,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                detectTransformGestures { _, _, zoom, _ -> vm.pinch(zoom) }
+                            },
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+                if (BuildConfig.DEBUG && diagnostics.isNotEmpty()) {
+                    Text(
+                        diagnostics,
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                    )
+                }
+                val hasPinched by vm.hasPinched.collectAsState()
+                val shownZoom by vm.shownZoom.collectAsState()
+                ZoomLabel(
+                    text = shownZoom?.let { "%.1f×".format(it) } ?: PINCH_HINT.takeIf { !hasPinched && !isRecording },
+                    Modifier.align(Alignment.TopCenter).padding(12.dp),
                 )
+                // It changes the picture, so it sits on the picture; gone while recording.
+                if (!isRecording) {
+                    FilledIconButton(
+                        onClick = vm.camera::flip,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(44.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.5f),
+                            contentColor = Color.White,
+                        ),
+                    ) { Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle)) }
+                }
+                // On top of the preview, so it neither resizes it nor ends up in the video.
+                if (isRecording) Box(Modifier.fillMaxSize().border(5.dp, RecordRed))
             }
-            if (BuildConfig.DEBUG && diagnostics.isNotEmpty()) {
-                Text(
-                    diagnostics,
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 10.sp,
-                    lineHeight = 12.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+
+            SnippetProgress(
+                snippetMs = snippets.map { it.durationMs },
+                currentMs = if (isRecording) currentMs else 0,
+                maxMs = maxMs,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
+            )
+
+            FilterStrip(
+                filters,
+                enabled = !isRecording,
+                iconAngle = iconAngle,
+                labels = filterNames,
+                onChange = vm.camera::setFilters,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            )
+
+            Row(
+                Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val hasSnippets = snippets.isNotEmpty() && !isRecording
+                ControlButton(Icons.AutoMirrored.Filled.Undo, "Undo", iconAngle, hasSnippets, vm::undo)
+                RecordButton(
+                    isRecording,
+                    full = snippets.sumOf { it.durationMs } >= maxMs,
+                    onPress = vm::press,
+                    onRelease = vm::release,
                 )
+                ControlButton(Icons.Filled.Check, "Finish", iconAngle, hasSnippets) { confirmFinish = true }
             }
-            val hasPinched by vm.hasPinched.collectAsState()
-            val shownZoom by vm.shownZoom.collectAsState()
-            ZoomLabel(
-                text = shownZoom?.let { "%.1f×".format(it) } ?: PINCH_HINT.takeIf { !hasPinched && !isRecording },
-                Modifier.align(Alignment.TopCenter).padding(12.dp),
-            )
-            // It changes the picture, so it sits on the picture; gone while recording.
-            if (!isRecording) {
-                FilledIconButton(
-                    onClick = vm.camera::flip,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(44.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = Color.Black.copy(alpha = 0.5f),
-                        contentColor = Color.White,
-                    ),
-                ) { Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle)) }
-            }
-            // On top of the preview, so it neither resizes it nor ends up in the video.
-            if (isRecording) Box(Modifier.fillMaxSize().border(5.dp, RecordRed))
-        }
-
-        SnippetProgress(
-            snippetMs = snippets.map { it.durationMs },
-            currentMs = if (isRecording) currentMs else 0,
-            maxMs = maxMs,
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
-        )
-
-        Row(
-            Modifier.fillMaxWidth().weight(1f),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val hasSnippets = snippets.isNotEmpty() && !isRecording
-            ControlButton(Icons.AutoMirrored.Filled.Undo, "Undo", iconAngle, hasSnippets, vm::undo)
-            RecordButton(
-                isRecording,
-                full = snippets.sumOf { it.durationMs } >= maxMs,
-                onPress = vm::press,
-                onRelease = vm::release,
-            )
-            ControlButton(Icons.Filled.Check, "Finish", iconAngle, hasSnippets) { confirmFinish = true }
         }
     }
 }
+
+// About how much height the parts of the screen need.
+private val TOP_BAR_HEIGHT = 56.dp
+private val PROGRESS_HEIGHT = 36.dp
+private val STRIP_HEIGHT = 104.dp
+private val STRIP_HEIGHT_NO_NAMES = 64.dp
+private val RECORD_ROW_HEIGHT = 112.dp
 
 private const val PINCH_HINT = "Pinch to zoom"
 
@@ -240,79 +244,6 @@ private fun ZoomLabel(text: String?, modifier: Modifier) {
         }
     }
 }
-
-/** Opens the list of filters; while some are on, it shows their icons side by side, coloured. */
-@Composable
-private fun FilterButton(active: List<Filter>, enabled: Boolean, onChange: (List<Filter>) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconButton(
-            onClick = { open = true },
-            // Wider for a second icon, with the same space around them.
-            modifier = if (active.size > 1) Modifier.width(68.dp) else Modifier,
-            enabled = enabled,
-        ) {
-            if (active.isEmpty()) {
-                Icon(Icons.Filled.PhotoFilter, "Filters")
-            } else {
-                val description = "Filters, on: " + active.joinToString { it.label }
-                Row(
-                    Modifier.semantics { contentDescription = description },
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    active.forEach {
-                        Icon(it.icon, null, tint = if (enabled) MaterialTheme.colorScheme.primary else LocalContentColor.current)
-                    }
-                }
-            }
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            FilterItem("None", Icons.Filled.Block, active.isEmpty()) {
-                open = false
-                onChange(emptyList())
-            }
-            Filter.entries.forEach { filter ->
-                // With two, their order changes the picture.
-                val number = if (active.size > 1 && filter in active) active.indexOf(filter) + 1 else null
-                FilterItem(filter.label, filter.icon, filter in active, number) {
-                    open = false
-                    onChange(Filter.afterTap(active, filter))
-                }
-            }
-        }
-    }
-}
-
-/** An active one has a coloured background; [number] is its place in the order, if that matters. */
-@Composable
-private fun FilterItem(label: String, icon: ImageVector, active: Boolean, number: Int? = null, onClick: () -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val color = if (active) scheme.onPrimary else scheme.onSurface
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, null) },
-        trailingIcon = number?.let { { Text("$it", style = MaterialTheme.typography.labelLarge) } },
-        modifier = Modifier
-            .background(if (active) scheme.primary else Color.Transparent)
-            .semantics { selected = active },
-        colors = MenuDefaults.itemColors(textColor = color, leadingIconColor = color, trailingIconColor = color),
-        onClick = onClick,
-    )
-}
-
-/** A picture to remember the filter by. */
-private val Filter.icon: ImageVector
-    get() = when (this) {
-        Filter.VHS_GLITCH -> Icons.Filled.Voicemail // looks like the two reels of a cassette
-        Filter.SUNBURN -> Icons.Filled.WbSunny
-        Filter.TV_WALL -> Icons.Filled.LiveTv
-        Filter.PHOTOCOPY -> Icons.Filled.Print
-        Filter.PSYCHEDELIC -> Icons.Filled.Cyclone
-        Filter.PIXEL -> Icons.Filled.VideogameAsset
-        Filter.BLACK_AND_WHITE -> Icons.Filled.Contrast
-        Filter.MIRROR -> Icons.Filled.Flip
-        Filter.FISH_EYE -> Icons.Filled.Visibility
-    }
 
 /** Undo and Finish: small round buttons with a label; the icon turns with the phone. */
 @Composable
