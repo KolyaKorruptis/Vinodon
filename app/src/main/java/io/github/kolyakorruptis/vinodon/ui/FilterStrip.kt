@@ -18,9 +18,12 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Cyclone
+import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.VideogameAsset
@@ -97,7 +100,7 @@ private fun FilterItem(
     Column(
         // Narrow enough that the last visible filter is cut off, which shows that there are more.
         modifier
-            .width(64.dp)
+            .width(68.dp)
             .clip(RoundedCornerShape(12.dp))
             .toggleable(active, enabled = enabled, role = Role.Checkbox) { onClick() }
             .padding(vertical = 4.dp),
@@ -123,7 +126,7 @@ private fun FilterItem(
             Text(
                 name,
                 color = if (active) scheme.primary else scheme.onBackground,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                 textAlign = TextAlign.Center,
                 minLines = 2,
                 maxLines = 2,
@@ -139,6 +142,9 @@ private val Filter.icon: ImageVector
         Filter.VHS_GLITCH -> Icons.Filled.Voicemail // looks like the two reels of a cassette
         Filter.SUNBURN -> Icons.Filled.WbSunny
         Filter.TV_WALL -> Icons.Filled.LiveTv
+        Filter.CUT_UP -> Icons.Filled.ContentCut
+        Filter.KALEIDOSCOPE -> Icons.Filled.FilterVintage // a flower, like the patterns
+        Filter.DISCO_BALL -> Icons.Filled.Language // a globe with a grid
         Filter.PHOTOCOPY -> Icons.Filled.Print
         Filter.PSYCHEDELIC -> Icons.Filled.Cyclone
         Filter.PIXEL -> Icons.Filled.VideogameAsset

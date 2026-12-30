@@ -161,6 +161,107 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
         """,
     ),
 
+    CUT_UP(
+        "cutup", "Cut-Up",
+        """
+        vec2 swung(vec2 p, float a) { return vec2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y); }
+        // Beyond the edge, the picture starts again, mirrored.
+        vec2 folded(vec2 p) { return 1.0 - abs(mod(p + 1.0, 4.0) - 2.0); }
+        vec3 filtered(vec2 p) {
+            // Every 2.6 seconds the picture is cut into other strips; they slide apart, hold and snap
+            // back. By turns rows, columns and diagonals (from bottom left to top right).
+            float cut = floor(uTime / 2.6), part = fract(uTime / 2.6);
+            float apart = smoothstep(0.04, 0.22, part) * (1.0 - smoothstep(0.88, 0.94, part));
+            float creep = apart * (0.6 + 0.6 * part);
+            float kind = mod(cut, 3.0);
+            float a = kind < 1.0 ? 0.0 : kind < 2.0 ? 1.5708 : -0.6;
+            // 4 to 8 strips of different widths.
+            float count = 4.0 + floor(5.0 * random(vec2(cut, 29.0)));
+            vec2 q = swung(p, a);
+            float y = (q.y + 1.0) * 0.5 * count;
+            y += 0.30 * sin(y * 2.4 + cut * 1.7);
+            float piece = floor(y);
+            float line = min(fract(y), 1.0 - fract(y)) / count * 2.0;
+            float n = random(vec2(piece + 12.0, cut + 13.0));
+            q.x += (mod(piece, 2.0) * 2.0 - 1.0) * (0.15 + 0.55 * n) * creep;
+            // Some show the picture close up.
+            if (random(vec2(piece + 31.0, cut)) > 0.65) q *= mix(1.0, 0.55, apart);
+            q = swung(q, -a);
+            vec3 c = source(folded(q));
+            // Some pieces are printed in one loud colour.
+            float ink = step(0.62, random(vec2(piece + 7.0, cut + 3.0))) * apart;
+            float which = floor(5.0 * random(vec2(cut + 1.0, piece + 50.0)));
+            vec3 paper = which < 1.0 ? vec3(1.0, 0.85, 0.10) : which < 2.0 ? vec3(1.0, 0.30, 0.42)
+                : which < 3.0 ? vec3(0.25, 0.85, 0.95) : which < 4.0 ? vec3(0.55, 0.95, 0.30) : vec3(0.96, 0.94, 0.88);
+            c = mix(c, mix(vec3(0.06, 0.05, 0.10), paper, smoothstep(0.12, 0.80, luma(c))), ink);
+            return clamp(c * mix(1.0, smoothstep(0.004, 0.012, line), apart), 0.0, 1.0);
+        }
+        """,
+    ),
+
+    KALEIDOSCOPE(
+        "kaleidoscope", "Kaleidoscope",
+        """
+        vec2 swung(vec2 p, float a) { return vec2(cos(a) * p.x - sin(a) * p.y, sin(a) * p.x + cos(a) * p.y); }
+        vec3 filtered(vec2 p) {
+            // Three mirrors in a triangle; whatever is outside is folded back in until it is inside.
+            vec2 q = swung(p, uTime * 0.10);
+            float bounces = 0.0;
+            for (int i = 0; i < 5; i++) {
+                for (int k = 0; k < 3; k++) {
+                    float a = 1.5708 + 2.0944 * float(k);
+                    vec2 mirror = vec2(cos(a), sin(a));
+                    float beyond = dot(q, mirror) - 0.27;
+                    if (beyond > 0.0) { q -= 2.0 * beyond * mirror; bounces += 1.0; }
+                }
+            }
+            // The tube turns over the picture, so that the pattern keeps changing.
+            vec2 at = swung(q * 1.25, uTime * 0.23) + 0.28 * vec2(sin(uTime * 0.37), cos(uTime * 0.29));
+            return clamp(source(at) * 1.1 * pow(0.955, bounces), 0.0, 1.0);
+        }
+        """,
+    ),
+
+    DISCO_BALL(
+        "discoball", "Disco Ball",
+        """
+        vec3 filtered(vec2 p) {
+            const float ROWS = 19.0;
+            float r = length(p) / 0.93;
+            // Behind the ball: the darkened room, with spots of light wandering over it.
+            vec2 w = vec2(atan(p.x, p.y) * 5.0 + uTime * 0.5, length(p) * 5.0);
+            vec2 s = fract(w) - 0.5;
+            float spot = step(0.45, random(floor(w) + 3.0)) * (1.0 - smoothstep(0.10, 0.32, length(s)));
+            vec3 room = source(p) * (0.13 + 0.45 * spot) + vec3(0.10, 0.09, 0.13) * spot;
+            if (r >= 1.0) return room;
+            vec3 n = vec3(p / 0.93, sqrt(1.0 - r * r));
+            float lat = asin(n.y) / 3.14159 * ROWS;
+            float row = floor(lat);
+            float latMid = (row + 0.5) * 3.14159 / ROWS;
+            float count = max(3.0, floor(2.0 * ROWS * cos(latMid)));
+            float turn = uTime * 0.22;
+            float lon = (atan(n.x, n.z) + turn) / 6.28318 * count;
+            float column = floor(lon);
+            vec2 q = vec2(fract(lon), fract(lat)) * 2.0 - 1.0;
+            float lonMid = (column + 0.5) * 6.28318 / count - turn;
+            vec3 tile = vec3(cos(latMid) * sin(lonMid), sin(latMid), cos(latMid) * cos(lonMid));
+            float id = mod(column, count);
+            vec2 crooked = vec2(random(vec2(id, row + 40.0)), random(vec2(row + 70.0, id))) - 0.5;
+            // Every tile is a flat little mirror, glued on slightly crooked.
+            vec3 c = source(tile.xy * (0.75 + 0.35 * dot(tile.xy, tile.xy)) + 0.16 * crooked + q * 0.10);
+            c *= (0.45 + 0.65 * tile.z) * (0.75 + 0.5 * random(vec2(id + 9.0, row + 20.0)));
+            vec3 facing = normalize(tile + 0.12 * vec3(crooked, 0.0));
+            float glint = pow(max(dot(facing, normalize(vec3(-0.45, 0.55, 0.75))), 0.0), 90.0)
+                + 0.8 * pow(max(dot(facing, normalize(vec3(0.6, 0.15, 0.8))), 0.0), 140.0)
+                + 0.6 * pow(max(dot(facing, normalize(vec3(-0.1, -0.6, 0.8))), 0.0), 140.0);
+            c += vec3(1.0, 0.97, 0.9) * glint * 0.9;
+            float gap = (1.0 - smoothstep(0.82, 0.96, abs(q.x))) * (1.0 - smoothstep(0.82, 0.96, abs(q.y)));
+            c *= 0.12 + 0.88 * gap;
+            return clamp(mix(c, room, smoothstep(0.985, 1.0, r)), 0.0, 1.0);
+        }
+        """,
+    ),
+
     PHOTOCOPY(
         "photocopy", "Photocopy",
         """
