@@ -50,6 +50,16 @@ class Settings(context: Context) {
         _theme.value = choice
     }
 
+    private val _showFilters = MutableStateFlow(prefs.getBoolean(KEY_SHOW_FILTERS, true))
+
+    /** Whether the recording screen offers the filters. */
+    val showFilters: StateFlow<Boolean> = _showFilters.asStateFlow()
+
+    fun setShowFilters(show: Boolean) {
+        prefs.edit { putBoolean(KEY_SHOW_FILTERS, show) }
+        _showFilters.value = show
+    }
+
     /** The visibility chosen for the last post, offered again next time. */
     var lastVisibility: Visibility
         get() = Visibility.entries.firstOrNull { it.name == prefs.getString(KEY_VISIBILITY, null) } ?: Visibility.PUBLIC
@@ -60,6 +70,7 @@ class Settings(context: Context) {
         const val KEY_VISIBILITY = "last_visibility"
         const val KEY_MAX_TOTAL_MS = "max_total_ms"
         const val KEY_THEME = "theme"
+        const val KEY_SHOW_FILTERS = "show_filters"
         const val KEY_HAS_PINCHED = "has_pinched"
     }
 }

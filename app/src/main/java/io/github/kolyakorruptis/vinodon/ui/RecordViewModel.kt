@@ -20,6 +20,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     val session = vinodon.session
     val maxTotalMs = vinodon.settings.maxTotalMs
     val hasPinched = vinodon.settings.hasPinched
+    val showFilters = vinodon.settings.showFilters
     private val stitcher = vinodon.stitcher
 
     /** Emits when stitching has started, so the screen can move on. */
@@ -42,6 +43,13 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
                     camera.stopRecording()
                 }
             }
+        }
+    }
+
+    init {
+        // Hidden filters couldn't be turned off any more.
+        viewModelScope.launch {
+            showFilters.collect { shown -> if (!shown) camera.setFilters(emptyList()) }
         }
     }
 

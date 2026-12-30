@@ -94,6 +94,7 @@ fun RecordScreen(
     val diagnostics by vm.camera.diagnostics.collectAsState()
 
     val filters by vm.camera.filters.collectAsState()
+    val showFilters by vm.showFilters.collectAsState()
     LaunchedEffect(lensFacing, filters.isNotEmpty()) { vm.camera.bind(owner) }
     LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
 
@@ -130,7 +131,8 @@ fun RecordScreen(
         val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val spare = maxHeight - statusBar - TOP_BAR_HEIGHT - maxWidth - PROGRESS_HEIGHT - RECORD_ROW_HEIGHT
         val filterNames = spare >= STRIP_HEIGHT
-        val previewSize = maxWidth - (STRIP_HEIGHT_NO_NAMES - spare).coerceAtLeast(0.dp)
+        val stripMinimum = if (showFilters) STRIP_HEIGHT_NO_NAMES else 0.dp
+        val previewSize = maxWidth - (stripMinimum - spare).coerceAtLeast(0.dp)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             MainTopBar(onHome = null, enabled = !isRecording, onOpenVideos = onOpenVideos, onOpenSettings = onOpenSettings)
 
@@ -189,14 +191,16 @@ fun RecordScreen(
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
             )
 
-            FilterStrip(
-                filters,
-                enabled = !isRecording,
-                iconAngle = iconAngle,
-                labels = filterNames,
-                onChange = vm.camera::setFilters,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            )
+            if (showFilters) {
+                FilterStrip(
+                    filters,
+                    enabled = !isRecording,
+                    iconAngle = iconAngle,
+                    labels = filterNames,
+                    onChange = vm.camera::setFilters,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                )
+            }
 
             Row(
                 Modifier.fillMaxWidth().weight(1f),

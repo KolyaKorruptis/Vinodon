@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +18,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -24,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -51,6 +54,7 @@ fun SettingsScreen(app: VinodonApp, onHome: () -> Unit, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(32.dp),
         ) {
             MaxLengthSetting(app)
+            FilterSetting(app)
             ThemeSetting(app)
             AccountSetting(app)
         }
@@ -85,6 +89,18 @@ private fun MaxLengthSetting(app: VinodonApp) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+@Composable
+private fun FilterSetting(app: VinodonApp) {
+    val show by app.settings.showFilters.collectAsState()
+    Row(
+        Modifier.fillMaxWidth().toggleable(show, role = Role.Switch, onValueChange = app.settings::setShowFilters),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SectionTitle("Show filters", Modifier.weight(1f))
+        Switch(checked = show, onCheckedChange = null)
     }
 }
 
