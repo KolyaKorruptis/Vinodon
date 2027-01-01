@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Share
@@ -102,6 +103,8 @@ fun VideosScreen(library: VideoLibrary, onHome: () -> Unit, onBack: () -> Unit, 
                     horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                 ) {
                     val idle = sharing == null
+                    // Easy to find for those who held a video by accident.
+                    ActionItem(Icons.Filled.Close, "Cancel", onClick = ::clear)
                     ActionItem(Icons.Filled.Share, if (idle) "Share" else "Preparing…", enabled = idle) {
                         sharing = scope.launch {
                             try {
