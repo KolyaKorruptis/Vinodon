@@ -180,13 +180,33 @@ fun rememberThumbnail(file: File): ImageBitmap? {
     return bitmap
 }
 
-fun shareVideo(context: Context, file: File) {
-    val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
-    val send = Intent(Intent.ACTION_SEND).apply {
+/** Prepares the copies of [items] for other apps and opens the share sheet; a toast tells if that fails. */
+suspend fun shareVideos(context: Context, items: List<VideoItem>) {
+    try {
+        openShareSheet(context, items.map { ShareCopy.create(context, it) })
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("ShareCopy", "Preparing the shared videos failed", e)
+        val what = if (items.size == 1) "video" else "videos"
+        Toast.makeText(context, "Couldn't prepare the $what for sharing.", Toast.LENGTH_LONG).show()
+    }
+}
+
+private fun openShareSheet(context: Context, files: List<File>) {
+    val uris = files.map { FileProvider.getUriForFile(context, context.packageName + ".files", it) }
+    // Many apps only accept a single video, so they must not be asked for "multiple" ones without need.
+    val send = if (uris.size == 1) {
+        Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.first())
+    } else {
+        Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+    }
+    send.apply {
         type = "video/mp4"
-        putExtra(Intent.EXTRA_STREAM, uri)
-        // Lets the share sheet itself read the video, for its preview.
-        clipData = ClipData.newRawUri(null, uri)
+        // Lets the share sheet itself read the videos, for its preview.
+        clipData = ClipData.newRawUri(null, uris.first()).apply {
+            uris.drop(1).forEach { addItem(ClipData.Item(it)) }
+        }
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, null))
@@ -266,12 +286,7 @@ fun VideoActions(
                 sharing = true
                 scope.launch {
                     try {
-                        shareVideo(context, ShareCopy.create(context, item))
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.e("ShareCopy", "Preparing the shared video failed", e)
-                        Toast.makeText(context, "Couldn't prepare the video for sharing.", Toast.LENGTH_LONG).show()
+                        shareVideos(context, listOf(item))
                     } finally {
                         sharing = false
                     }
@@ -293,21 +308,31 @@ fun VideoActions(
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this video?") },
-            text = { Text("It is removed from Vinodon. Posts already on Mastodon stay.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    ShareCopy.delete(context, item)
-                    library.delete(item)
-                    onDeleted()
-                }) { Text("Delete") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-        )
+        DeleteDialog(listOf(item), library, onDismiss = { confirmDelete = false }, onDeleted = onDeleted)
     }
+}
+
+/** Asks before deleting [items], and deletes them. */
+@Composable
+fun DeleteDialog(items: List<VideoItem>, library: VideoLibrary, onDismiss: () -> Unit, onDeleted: () -> Unit) {
+    val context = LocalContext.current
+    val one = items.size == 1
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (one) "Delete this video?" else "Delete ${items.size} videos?") },
+        text = { Text((if (one) "It is" else "They are") + " removed from Vinodon. Posts already on Mastodon stay.") },
+        confirmButton = {
+            TextButton(onClick = {
+                onDismiss()
+                items.forEach {
+                    ShareCopy.delete(context, it)
+                    library.delete(it)
+                }
+                onDeleted()
+            }) { Text("Delete") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** A round icon button with a short label underneath. */

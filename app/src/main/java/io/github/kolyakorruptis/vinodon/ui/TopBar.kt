@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,16 +72,31 @@ fun MainTopBar(
 
 /** [TopBar] with "← title" at the right; arrow and title together are the back button. */
 @Composable
-fun BackTopBar(title: String, onHome: () -> Unit, onBack: () -> Unit) = TopBar(onHome) {
+fun BackTopBar(title: String, onHome: () -> Unit, onBack: () -> Unit) =
+    TitleTopBar(title, Icons.AutoMirrored.Filled.ArrowBack, "Back", onHome, onBack)
+
+/** [TopBar] with "✕ 3 selected" at the right, which ends the selection. */
+@Composable
+fun SelectionTopBar(count: Int, onHome: () -> Unit, onClear: () -> Unit) =
+    TitleTopBar("$count selected", Icons.Filled.Close, "Clear selection", onHome, onClear)
+
+@Composable
+private fun TitleTopBar(
+    title: String,
+    icon: ImageVector,
+    iconLabel: String,
+    onHome: () -> Unit,
+    onClick: () -> Unit,
+) = TopBar(onHome) {
     Row(
         Modifier
             .height(48.dp)
             .clip(RoundedCornerShape(24.dp))
-            .clickable(role = Role.Button, onClick = onBack)
+            .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+        Icon(icon, iconLabel)
         Spacer(Modifier.width(8.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
