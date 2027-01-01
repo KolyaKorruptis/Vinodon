@@ -19,9 +19,9 @@ Hold the red button to record, let go to pause, record as many snippets as you l
 
 - **Camera**: supports the phone's full camera set, with all lenses, pinch to zoom, and stabilization if available.
 - **Filters**: use and mix retro camera filters from the MTV age!
-- **Speed**: film in fast forward (2×, 3× or 4×) or in slow motion, if your camera is fast enough.
+- **Speed**: film in fast forward (2×, 3× or 4×) or in slow motion (if the camera supports it).
 - **Stop motion**: tap the button instead of holding it to take a single picture.
-- **Snippets**: play back what you have so far, and undo what you don't like. Unfinished recordings survive closing the app, so you can continue filming whenever you like.
+- **Snippets**: play back what you have so far and undo what you don't like. Unfinished recordings survive closing the app so you can continue filming whenever you like.
 - **Sound**: post or share your video muted (so it loops on Mastodon) or with its original sound. Or add a music file from your phone as a soundtrack!
 - **Private**: no ads, no tracking.
 
