@@ -17,9 +17,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,10 +58,15 @@ import kotlinx.coroutines.launch
 
 /** All videos in a grid. Holding one starts a selection, to share or delete several at once. */
 @Composable
-fun VideosScreen(library: VideoLibrary, onHome: () -> Unit, onBack: () -> Unit, onOpen: (VideoItem) -> Unit) {
+fun VideosScreen(
+    library: VideoLibrary,
+    grid: LazyGridState,
+    onHome: () -> Unit,
+    onBack: () -> Unit,
+    onOpen: (VideoItem) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val grid = rememberLazyGridState()
     val videos by library.videos.collectAsState()
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     val selected = videos.filter { it.id in selectedIds }

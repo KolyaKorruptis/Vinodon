@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -90,7 +91,8 @@ class MainActivity : ComponentActivity() {
 private sealed interface Screen {
     data object Record : Screen
     data object Stitch : Screen
-    data object Videos : Screen
+    /** Keeps its scroll position while a video is open on top of it. */
+    class Videos(val grid: LazyGridState = LazyGridState()) : Screen
     data class Player(val id: String) : Screen
     data object Settings : Screen
     data class Post(val id: String) : Screen
@@ -109,7 +111,7 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
     }
     fun videos() {
         app.stitcher.reset()
-        stack = listOf(Screen.Record, Screen.Videos)
+        stack = listOf(Screen.Record, Screen.Videos())
     }
 
     BackHandler(enabled = stack.size > 1) {
@@ -120,7 +122,7 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
         when (val screen = stack.last()) {
             Screen.Record -> RecordScreen(
                 onFinished = { push(Screen.Stitch) },
-                onOpenVideos = { push(Screen.Videos) },
+                onOpenVideos = { push(Screen.Videos()) },
                 onOpenSettings = { push(Screen.Settings) },
             )
             Screen.Settings -> SettingsScreen(app, onHome = ::home, onBack = ::pop)
@@ -150,7 +152,7 @@ private fun VinodonNavigation(app: VinodonApp, dark: Boolean) {
                     },
                 )
             }
-            Screen.Videos -> VideosScreen(app.library, onHome = ::home, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
+            is Screen.Videos -> VideosScreen(app.library, screen.grid, onHome = ::home, onBack = ::pop, onOpen = { push(Screen.Player(it.id)) })
             is Screen.Player -> {
                 val item = app.library.find(screen.id)
                 if (item == null) {
