@@ -63,11 +63,20 @@ class VideoCamera(private val context: Context) {
     private var provider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var videoCapture: VideoCapture<Recorder>? = null
-    private var recording: Recording? = null
+    /** One press of the record button. Each has its own state, because its file is only finished after the next one may have begun. */
+    private class Press(val file: File, val onFinished: (File, Long?, Boolean) -> Unit) {
+        val at = SystemClock.elapsedRealtime()
+        var isTap = false
+        var hasData = false
+        var recording: Recording? = null
+    }
+
+    /** The press being recorded. */
+    private var current: Press? = null
+
+    /** A press that came while the tap before it was still waiting for its picture. */
+    private var next: Press? = null
     private var deviceRotation = Surface.ROTATION_0
-    private var pressedAt = 0L
-    private var isTap = false
-    private var hasData = false
 
     private val _surfaceRequest = MutableStateFlow<SurfaceRequest?>(null)
     val surfaceRequest: StateFlow<SurfaceRequest?> = _surfaceRequest.asStateFlow()
@@ -206,7 +215,7 @@ class VideoCamera(private val context: Context) {
     fun setDeviceRotation(rotation: Int) {
         deviceRotation = rotation
         // The rotation of a recording is fixed when it starts.
-        if (recording == null) applyRotation()
+        if (current == null) applyRotation()
     }
 
     private fun applyRotation() {
@@ -215,7 +224,7 @@ class VideoCamera(private val context: Context) {
     }
 
     fun flip() {
-        if (recording != null) return
+        if (current != null) return
         _lensFacing.value = if (_lensFacing.value == CameraSelector.LENS_FACING_BACK) {
             CameraSelector.LENS_FACING_FRONT
         } else {
@@ -225,7 +234,7 @@ class VideoCamera(private val context: Context) {
     }
 
     fun setFilters(filters: List<Filter>) {
-        if (recording != null) return
+        if (current != null) return
         _filters.value = filters
         if (filters.isNotEmpty()) previewFilter?.filters = filters
         // RecordScreen rebinds when the first filter comes on or the last one goes off.
@@ -257,27 +266,30 @@ class VideoCamera(private val context: Context) {
      * checks whether it holds usable video: very short presses can end up empty), and when its first
      * frame was taken (elapsedRealtime). Its last argument tells whether it was only a tap.
      */
-    @SuppressLint("MissingPermission")
     fun startRecording(file: File, onFinished: (File, Long?, Boolean) -> Unit) {
-        val video = videoCapture ?: return
-        if (recording != null) return
-        applyRotation()
+        val press = Press(file, onFinished)
+        when {
+            current == null -> begin(press)
+            current?.isTap == true && next == null -> next = press
+        }
+    }
 
-        pressedAt = SystemClock.elapsedRealtime()
-        isTap = false
-        hasData = false
+    @SuppressLint("MissingPermission")
+    private fun begin(press: Press) {
+        val video = videoCapture ?: return
+        applyRotation()
         var startMs = -1L
         var firstDataMs = -1L
         // CameraX doesn't tell when the first frame was taken. "Now minus the recorded length" is
         // that moment plus the delay of the report, so the smallest value is the closest.
         var firstFrameAt: Long? = null
-        val pending = video.output.prepareRecording(context, FileOutputOptions.Builder(file).build())
+        val pending = video.output.prepareRecording(context, FileOutputOptions.Builder(press.file).build())
         if (hasAudioPermission()) pending.withAudioEnabled()
 
-        recording = try {
+        press.recording = try {
             pending.start(mainExecutor) { event ->
                 when (event) {
-                    is VideoRecordEvent.Start -> startMs = SystemClock.elapsedRealtime() - pressedAt
+                    is VideoRecordEvent.Start -> startMs = SystemClock.elapsedRealtime() - press.at
                     is VideoRecordEvent.Status -> {
                         val ms = event.recordingStats.recordedDurationNanos / 1_000_000
                         if (ms > 0) {
@@ -285,20 +297,22 @@ class VideoCamera(private val context: Context) {
                             firstFrameAt = minOf(firstFrameAt ?: at, at)
                         }
                         if (firstDataMs < 0 && ms > 0) {
-                            firstDataMs = SystemClock.elapsedRealtime() - pressedAt
+                            firstDataMs = SystemClock.elapsedRealtime() - press.at
                             latencyInfo = "press→start $startMs ms, press→first data $firstDataMs ms"
                             publishDiagnostics()
                         }
-                        _currentMs.value = ms
-                        if (ms > 0) {
-                            hasData = true
-                            if (isTap) stopNow()
+                        if (current === press) {
+                            _currentMs.value = ms
+                            if (ms > 0) {
+                                press.hasData = true
+                                if (press.isTap) stopNow(press)
+                            }
                         }
                     }
                     is VideoRecordEvent.Finalize -> {
                         if (event.hasError()) Log.w(TAG, "Finalize error ${event.error}", event.cause)
-                        _currentMs.value = 0
-                        onFinished(file, firstFrameAt, isTap)
+                        if (current == null || current === press) _currentMs.value = 0
+                        press.onFinished(press.file, firstFrameAt, press.isTap)
                     }
                 }
             }
@@ -307,7 +321,9 @@ class VideoCamera(private val context: Context) {
             Log.w(TAG, "Could not start recording", e)
             null
         }
-        _isRecording.value = recording != null
+        current = press.takeIf { it.recording != null }
+        _isRecording.value = current != null
+        if (press.isTap) stopWithoutPicture(press)
     }
 
     /**
@@ -315,19 +331,31 @@ class VideoCamera(private val context: Context) {
      * the first one has arrived.
      */
     fun stopRecording() {
-        if (recording == null || isTap) return
-        isTap = SystemClock.elapsedRealtime() - pressedAt < TAP_MS
-        if (isTap && !hasData) {
-            val waiting = recording
-            Handler(Looper.getMainLooper()).postDelayed({ if (recording === waiting) stopNow() }, FIRST_DATA_MS)
-        } else {
-            stopNow()
+        val press = next ?: current ?: return
+        if (press.isTap) return
+        press.isTap = SystemClock.elapsedRealtime() - press.at < TAP_MS
+        when {
+            press === next -> if (!press.isTap) next = null // Its turn never came.
+            press.isTap && !press.hasData -> stopWithoutPicture(press)
+            else -> stopNow(press)
         }
     }
 
-    private fun stopNow() {
-        recording?.stop()
-        recording = null
+    /** In case the first picture doesn't come at all. */
+    private fun stopWithoutPicture(press: Press) {
+        Handler(Looper.getMainLooper()).postDelayed({ stopNow(press) }, FIRST_DATA_MS)
+    }
+
+    private fun stopNow(press: Press) {
+        if (current !== press) return
+        press.recording?.stop()
+        current = null
+        _currentMs.value = 0
+        next?.let {
+            next = null
+            begin(it)
+            return
+        }
         _isRecording.value = false
         applyRotation()
     }
@@ -374,7 +402,7 @@ class VideoCamera(private val context: Context) {
         const val TAG = "VideoCamera"
 
         /** A shorter press takes a single picture. */
-        const val TAP_MS = 300L
+        const val TAP_MS = 400L
 
         /** The first picture takes about 0.3 s; if it doesn't come at all, stop waiting. */
         const val FIRST_DATA_MS = 2_000L
