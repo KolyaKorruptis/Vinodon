@@ -414,7 +414,7 @@ private fun SnippetProgress(
                 // The mark after a finished snippet, where the next one starts.
                 if (isCurrent) continue
                 val fine = snippets[index].isPicture && snippets.getOrNull(index + 1)?.isPicture != false
-                val mark = if (!fine) gap else if (w >= 4f) 1f else 0f
+                val mark = if (!fine) gap else if (w >= 6f) 2f else 0f
                 drawRect(background, Offset(x - mark, 0f), Size(mark, size.height))
             }
         }
