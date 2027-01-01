@@ -1,0 +1,5 @@
+* Stop motion: tap the red button to take a single picture
+* Fast Forward: 2, 3 or 4 times faster
+* Slow Motion: half speed, if your camera is fast enough
+* Play back your snippets before you finish the video
+* Videos: hold one to select several, then share or delete them
