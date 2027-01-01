@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
@@ -63,6 +65,9 @@ class VideoCamera(private val context: Context) {
     private var videoCapture: VideoCapture<Recorder>? = null
     private var recording: Recording? = null
     private var deviceRotation = Surface.ROTATION_0
+    private var pressedAt = 0L
+    private var isTap = false
+    private var hasData = false
 
     private val _surfaceRequest = MutableStateFlow<SurfaceRequest?>(null)
     val surfaceRequest: StateFlow<SurfaceRequest?> = _surfaceRequest.asStateFlow()
@@ -250,15 +255,17 @@ class VideoCamera(private val context: Context) {
     /**
      * Starts recording into [file]. [onFinished] gets the file once it is finalized (the session
      * checks whether it holds usable video: very short presses can end up empty), and when its first
-     * frame was taken (elapsedRealtime).
+     * frame was taken (elapsedRealtime). Its last argument tells whether it was only a tap.
      */
     @SuppressLint("MissingPermission")
-    fun startRecording(file: File, onFinished: (File, Long?) -> Unit) {
+    fun startRecording(file: File, onFinished: (File, Long?, Boolean) -> Unit) {
         val video = videoCapture ?: return
         if (recording != null) return
         applyRotation()
 
-        val pressedAt = SystemClock.elapsedRealtime()
+        pressedAt = SystemClock.elapsedRealtime()
+        isTap = false
+        hasData = false
         var startMs = -1L
         var firstDataMs = -1L
         // CameraX doesn't tell when the first frame was taken. "Now minus the recorded length" is
@@ -283,11 +290,15 @@ class VideoCamera(private val context: Context) {
                             publishDiagnostics()
                         }
                         _currentMs.value = ms
+                        if (ms > 0) {
+                            hasData = true
+                            if (isTap) stopNow()
+                        }
                     }
                     is VideoRecordEvent.Finalize -> {
                         if (event.hasError()) Log.w(TAG, "Finalize error ${event.error}", event.cause)
                         _currentMs.value = 0
-                        onFinished(file, firstFrameAt)
+                        onFinished(file, firstFrameAt, isTap)
                     }
                 }
             }
@@ -299,7 +310,22 @@ class VideoCamera(private val context: Context) {
         _isRecording.value = recording != null
     }
 
+    /**
+     * Ends the recording. After a short tap there usually is no picture yet: then it goes on until
+     * the first one has arrived.
+     */
     fun stopRecording() {
+        if (recording == null || isTap) return
+        isTap = SystemClock.elapsedRealtime() - pressedAt < TAP_MS
+        if (isTap && !hasData) {
+            val waiting = recording
+            Handler(Looper.getMainLooper()).postDelayed({ if (recording === waiting) stopNow() }, FIRST_DATA_MS)
+        } else {
+            stopNow()
+        }
+    }
+
+    private fun stopNow() {
         recording?.stop()
         recording = null
         _isRecording.value = false
@@ -346,5 +372,11 @@ class VideoCamera(private val context: Context) {
 
     private companion object {
         const val TAG = "VideoCamera"
+
+        /** A shorter press takes a single picture. */
+        const val TAP_MS = 300L
+
+        /** The first picture takes about 0.3 s; if it doesn't come at all, stop waiting. */
+        const val FIRST_DATA_MS = 2_000L
     }
 }

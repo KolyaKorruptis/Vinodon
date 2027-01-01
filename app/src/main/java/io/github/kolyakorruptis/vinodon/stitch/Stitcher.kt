@@ -63,9 +63,9 @@ class Stitcher(
         if (_state.value is StitchState.Running || snippets.isEmpty()) return
         _state.value = StitchState.Running(0f)
         scope.launch {
-            val gains = withContext(Dispatchers.IO) { snippets.map { AudioAnalysis.levellingGain(it.file) } }
+            val gains = withContext(Dispatchers.IO) { snippets.map { if (it.isPicture) 1f else AudioAnalysis.levellingGain(it.file) } }
             val statics = withContext(Dispatchers.IO) {
-                snippets.map { if (it.filters.any { f -> f.endsInStatic }) staticAfterUs(it.file, it.recordedMs, it.speed) else null }
+                snippets.map(::staticAfterUs)
             }
             Log.i(TAG, "Snippet gains: " + gains.joinToString { "%.2f".format(it) })
             export(snippets, gains, statics, onSuccess)

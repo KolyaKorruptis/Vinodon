@@ -84,7 +84,7 @@ private fun ReviewPlayer(state: ReviewState, snippets: List<Snippet>, modifier: 
     var hasPicture by remember { mutableStateOf(false) }
     var hasSurface by remember { mutableStateOf(false) }
     val player = remember {
-        CompositionPlayer.Builder(context).build().apply {
+        CompositionPlayer.Builder(context).setAudioSink(SilentAudioSink(context)).build().apply {
             repeatMode = Player.REPEAT_MODE_ALL
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {
@@ -102,7 +102,7 @@ private fun ReviewPlayer(state: ReviewState, snippets: List<Snippet>, modifier: 
         if (!hasSurface) return@LaunchedEffect
         hasPicture = false
         val statics = withContext(Dispatchers.IO) {
-            snippets.map { if (it.filters.any { f -> f.endsInStatic }) staticAfterUs(it.file, it.recordedMs, it.speed) else null }
+            snippets.map(::staticAfterUs)
         }
         if (state.positionMs >= snippets.sumOf { it.durationMs }) state.positionMs = 0
         player.setComposition(snippetComposition(snippets, null, statics), state.positionMs)

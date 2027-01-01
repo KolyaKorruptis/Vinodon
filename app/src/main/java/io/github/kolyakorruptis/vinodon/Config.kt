@@ -14,6 +14,9 @@ object Config {
     /** How much faster snippets recorded with Fast Forward run in the video. */
     const val FAST_FORWARD = 3
 
+    /** How long a single picture, taken with a tap, is shown in the video: 10 per second, for stop motion. */
+    const val PICTURE_MS = 100L
+
     /** Highest video bitrate for uploads (bit/s); long videos get less to fit the server's size limit. */
     const val UPLOAD_MAX_BITRATE = 6_000_000
 

@@ -202,7 +202,7 @@ fun RecordScreen(
             }
 
             SnippetProgress(
-                snippetMs = snippets.map { it.durationMs },
+                snippets = snippets,
                 currentMs = if (!isRecording) 0 else if (fastForward) currentMs / Config.FAST_FORWARD else currentMs,
                 maxMs = maxMs,
                 fastForward = fastForward,
@@ -343,13 +343,14 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
 }
 
 /**
- * Recorded share of the maximum length: one segment per snippet, and the time next to it. With
+ * Recorded share of the maximum length: one segment per snippet, and the time next to it. Single
+ * pictures in a row are columns with only a fine line between them. With
  * [fastForward], the speed is in front: the preview looks as always, but the bar fills more slowly.
  * While the snippets are played, a mark shows where in the video that is ([playedMs]).
  */
 @Composable
 private fun SnippetProgress(
-    snippetMs: List<Long>,
+    snippets: List<Snippet>,
     currentMs: Long,
     maxMs: Long,
     fastForward: Boolean,
@@ -359,14 +360,14 @@ private fun SnippetProgress(
 ) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     val background = MaterialTheme.colorScheme.background
-    val usedMs = snippetMs.sum() + currentMs
+    val usedMs = snippets.sumOf { it.durationMs } + currentMs
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (fastForward) {
             Text("${Config.FAST_FORWARD}×", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(12.dp))
         }
         val mark = MaterialTheme.colorScheme.onBackground
-        val snippets by rememberUpdatedState(snippetMs)
+        val tappable by rememberUpdatedState(snippets)
         val onTap by rememberUpdatedState(onSnippetTap)
         Canvas(
             Modifier
@@ -376,7 +377,7 @@ private fun SnippetProgress(
                     detectTapGestures { tap ->
                         val tappedMs = tap.x / size.width * maxMs
                         var end = 0L
-                        val index = snippets.indexOfFirst { ms -> end += ms; tappedMs < end }
+                        val index = tappable.indexOfFirst { end += it.durationMs; tappedMs < end }
                         if (index >= 0) onTap(index)
                     }
                 }
@@ -400,10 +401,10 @@ private fun SnippetProgress(
             val pxPerMs = size.width / maxMs
             val gap = 2.dp.toPx()
             var x = 0f
-            for ((index, ms) in (snippetMs + currentMs).withIndex()) {
+            for ((index, ms) in (snippets.map { it.durationMs } + currentMs).withIndex()) {
                 val w = ms * pxPerMs
                 if (w <= 0f) continue
-                val isCurrent = index == snippetMs.size
+                val isCurrent = index == snippets.size
                 drawRect(
                     color = if (isCurrent) RecordRedBright else RecordRed,
                     topLeft = Offset(x, 0f),
@@ -411,7 +412,10 @@ private fun SnippetProgress(
                 )
                 x += w
                 // The mark after a finished snippet, where the next one starts.
-                if (!isCurrent) drawRect(background, Offset(x - gap, 0f), Size(gap, size.height))
+                if (isCurrent) continue
+                val fine = snippets[index].isPicture && snippets.getOrNull(index + 1)?.isPicture != false
+                val mark = if (!fine) gap else if (w >= 4f) 1f else 0f
+                drawRect(background, Offset(x - mark, 0f), Size(mark, size.height))
             }
         }
         Spacer(Modifier.width(12.dp))

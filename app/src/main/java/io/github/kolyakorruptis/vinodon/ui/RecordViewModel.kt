@@ -40,6 +40,9 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
     private var finishWhenSaved = false
 
+    /** Saving a picture takes a moment; what happens to the snippets next has to wait for it. */
+    private var saving: Job? = null
+
     init {
         // At the maximum total length, stop and finish automatically.
         viewModelScope.launch {
@@ -66,11 +69,15 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
     fun press() {
         if (session.totalMs >= maxTotalMs.value) return
-        camera.startRecording(session.newSnippetFile(camera.filters.value, speed)) { file, startMs ->
-            session.add(file, startMs)
-            if (finishWhenSaved) {
-                finishWhenSaved = false
-                finish()
+        camera.startRecording(session.newSnippetFile(camera.filters.value, speed)) { file, startMs, isTap ->
+            val before = saving
+            saving = viewModelScope.launch {
+                before?.join()
+                if (isTap) session.addPicture(file, startMs) else session.add(file, startMs)
+                if (finishWhenSaved || session.totalMs >= maxTotalMs.value) {
+                    finishWhenSaved = false
+                    finishSaved()
+                }
             }
         }
     }
@@ -94,10 +101,20 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun undo() {
-        if (!camera.isRecording.value) session.undo()
+        viewModelScope.launch {
+            saving?.join()
+            if (!camera.isRecording.value) session.undo()
+        }
     }
 
     fun finish() {
+        viewModelScope.launch {
+            saving?.join()
+            finishSaved()
+        }
+    }
+
+    private fun finishSaved() {
         if (camera.isRecording.value) return
         val snippets = session.snippets.value
         if (snippets.isEmpty()) return

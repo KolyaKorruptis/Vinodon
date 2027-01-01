@@ -376,6 +376,10 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
             (listOf("snippet", "$timeMs") + filters.map { it.id } + listOfNotNull("x$speed".takeIf { speed > 1 }))
                 .joinToString("-") + ".mp4"
 
+        /** Name for the picture taken from a snippet; a single picture has no speed. */
+        fun pictureName(snippetName: String) =
+            snippetName.removeSuffix(".mp4").split("-").filterNot { SPEED.matches(it) }.joinToString("-") + ".jpg"
+
         /** How many times faster the snippet runs in the video than it was recorded. */
         fun speedOf(snippet: File): Int =
             snippet.nameWithoutExtension.split("-").drop(2).firstNotNullOfOrNull { SPEED.matchEntire(it) }

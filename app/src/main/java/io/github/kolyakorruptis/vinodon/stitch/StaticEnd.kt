@@ -3,6 +3,7 @@ package io.github.kolyakorruptis.vinodon.stitch
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Log
+import io.github.kolyakorruptis.vinodon.session.Snippet
 import java.io.File
 import java.io.IOException
 
@@ -11,6 +12,11 @@ private const val STATIC_US = 250_000L
 
 /** Shorter snippets get none: too little picture would remain, and the static could flash too often. */
 private const val SHORTEST_US = 500_000L
+
+/** When the [snippet] changes to static; null if none of its filters does that, and for single pictures. */
+internal fun staticAfterUs(snippet: Snippet): Long? =
+    if (snippet.isPicture || snippet.filters.none { it.endsInStatic }) null
+    else staticAfterUs(snippet.file, snippet.recordedMs, snippet.speed)
 
 /**
  * When the static begins in the video, counted from the snippet's first frame; null for none. Read from the

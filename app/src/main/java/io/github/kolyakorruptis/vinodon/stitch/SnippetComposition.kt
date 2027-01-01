@@ -24,24 +24,41 @@ fun snippetComposition(snippets: List<Snippet>, gains: List<Float>?, statics: Li
     val square = Presentation.createForWidthAndHeight(
         Config.OUTPUT_SIZE, Config.OUTPUT_SIZE, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
     )
-    val items = snippets.mapIndexed { i, snippet ->
-        // The first filter also cuts out the square.
-        val picture = snippet.filters
+    val items = mutableListOf<EditedMediaItem>()
+    var startUs = 0L
+    var i = 0
+    while (i < snippets.size) {
+        val snippet = snippets[i]
+        // Pictures in a row are one piece; their filters move on evenly, however long it took to take them.
+        val pictures = if (snippet.isPicture) picturesFrom(snippets, i) else emptyList()
+        val filters = snippet.filters
             .map { VideoFilter(it, Config.OUTPUT_SIZE, snippet.startMs, if (it.endsInStatic) statics[i] else null) }
-            .ifEmpty { listOf(square) }
-        val sound = if (gains == null) emptyList() else listOfNotNull(
-            if (gains[i] != 1f) LevellingAudioProcessor(gains[i]) else null,
-            statics[i]?.let { HissAudioProcessor(it) },
-        )
-        val audio = if (sound.isEmpty()) sound else listOf(ToInt16PcmAudioProcessor()) + sound
-        EditedMediaItem.Builder(MediaItem.fromUri(snippet.file.toURI().toString()))
-            .setEffects(Effects(audio, picture))
-            .setRemoveAudio(gains == null)
-            .apply {
-                if (gains == null) setDurationUs(snippet.recordedMs * 1000) // The player needs it.
-                if (snippet.speed > 1) fastForward(snippet.speed)
-            }
-            .build()
+        val item = if (snippet.isPicture) {
+            val lengthMs = pictures.size * Config.PICTURE_MS
+            val show = PictureShow(pictures.map { it.file }, Config.PICTURE_MS * 1000, startUs, Config.OUTPUT_SIZE)
+            EditedMediaItem.Builder(MediaItem.Builder().setUri(snippet.uri).setImageDurationMs(lengthMs).build())
+                .setDurationUs(lengthMs * 1000)
+                .setFrameRate(FRAME_RATE)
+                .setEffects(Effects(emptyList(), listOf(show) + filters))
+        } else {
+            val sound = if (gains == null) emptyList() else listOfNotNull(
+                if (gains[i] != 1f) LevellingAudioProcessor(gains[i]) else null,
+                statics[i]?.let { HissAudioProcessor(it) },
+            )
+            val audio = if (sound.isEmpty()) sound else listOf(ToInt16PcmAudioProcessor()) + sound
+            EditedMediaItem.Builder(MediaItem.fromUri(snippet.uri))
+                // The first filter also cuts out the square.
+                .setEffects(Effects(audio, filters.ifEmpty { listOf(square) }))
+                .setRemoveAudio(gains == null)
+                .apply {
+                    if (gains == null) setDurationUs(snippet.recordedMs * 1000) // The player needs it.
+                    if (snippet.speed > 1) fastForward(snippet.speed)
+                }
+        }.build()
+        items += item
+        val used = maxOf(1, pictures.size)
+        startUs += snippet.recordedMs * 1000 / snippet.speed * used
+        i += used
     }
     // Declaring both track types makes Transformer fill snippets without sound (recorded
     // without microphone permission) with silence, so the sequence stays joinable.
@@ -49,11 +66,19 @@ fun snippetComposition(snippets: List<Snippet>, gains: List<Float>?, statics: Li
     return Composition.Builder(EditedMediaItemSequence.Builder(tracks).addItems(items).build()).build()
 }
 
+/** The single pictures in a row, from the one at [index] on, that have the same filters. */
+internal fun picturesFrom(snippets: List<Snippet>, index: Int): List<Snippet> =
+    snippets.drop(index).takeWhile { it.isPicture && it.filters == snippets[index].filters }
+
+private val Snippet.uri get() = file.toURI().toString()
+
+private const val FRAME_RATE = 30
+
 /** Speeds up picture and sound, voices get high; filters and hiss come after that and keep their pace. */
 private fun EditedMediaItem.Builder.fastForward(speed: Int) {
     setSpeed(object : SpeedProvider {
         override fun getSpeed(timeUs: Long) = speed.toFloat()
         override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET
     })
-    setFrameRate(30) // The most, by leaving out frames.
+    setFrameRate(FRAME_RATE) // The most, by leaving out frames.
 }

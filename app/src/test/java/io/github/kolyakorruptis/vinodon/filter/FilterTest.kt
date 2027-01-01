@@ -1,6 +1,7 @@
 package io.github.kolyakorruptis.vinodon.filter
 
 import io.github.kolyakorruptis.vinodon.session.Snippet
+import io.github.kolyakorruptis.vinodon.stitch.picturesFrom
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -42,6 +43,17 @@ class FilterTest {
         // The length that counts is the one in the video.
         assertEquals(2_000L, Snippet(File(name), 8_000).durationMs)
         assertEquals(8_000L, Snippet(File("snippet-1798205474231.mp4"), 8_000).durationMs)
+    }
+
+    @Test
+    fun picturesInARowBelongTogether() {
+        val name = Filter.pictureName("snippet-1798205474231-pixel-x3-t5000.mp4")
+        assertEquals("snippet-1798205474231-pixel-t5000.jpg", name)
+        assertEquals(1, Filter.speedOf(File(name)))
+        fun snippet(name: String) = Snippet(File(name), 100)
+        val snippets = listOf("1-pixel-t5000.jpg", "2-pixel-t9000.jpg", "3-pixel-t500.jpg", "4-t700.jpg", "5-pixel-t800.mp4", "6-pixel-t900.jpg")
+            .map { snippet("snippet-$it") }
+        assertEquals(listOf(3, 2, 1, 1, 0, 1), snippets.indices.map { picturesFrom(snippets, it).size })
     }
 
     @Test
