@@ -19,7 +19,9 @@ Hold the red button to record, let go to pause, record as many snippets as you l
 
 - **Camera**: supports the phone's full camera set, with all lenses, pinch to zoom, and stabilization if available.
 - **Filters**: use and mix retro camera filters from the MTV age!
-- **Snippets**: unfinished recordings survive closing the app, so you can continue filming whenever you like.
+- **Speed**: film in fast forward (2×, 3× or 4×) or in slow motion, if your camera is fast enough.
+- **Stop motion**: tap the button instead of holding it to take a single picture.
+- **Snippets**: play back what you have so far, and undo what you don't like. Unfinished recordings survive closing the app, so you can continue filming whenever you like.
 - **Sound**: post or share your video muted (so it loops on Mastodon) or with its original sound. Or add a music file from your phone as a soundtrack!
 - **Private**: no ads, no tracking.
 
@@ -27,9 +29,9 @@ Hold the red button to record, let go to pause, record as many snippets as you l
 
 <div align="center">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.jpg" width="19%" alt="Recording">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="19%" alt="The Cut-Up filter">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.jpg" width="19%" alt="Cut-Up in fast forward">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.jpg" width="19%" alt="Disco Ball and Sunburn together">
-  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="19%" alt="TV Wall and Fish Eye together">
+  <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4.jpg" width="19%" alt="TV Wall and Fish Eye in slow motion">
   <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.jpg" width="19%" alt="The finished video with music">
 </div>
 
