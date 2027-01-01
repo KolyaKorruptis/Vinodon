@@ -28,10 +28,9 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     private val _finished = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val finished: SharedFlow<Unit> = _finished
 
-    /** Whether the next snippets run faster in the video; the preview can't show that. */
-    private val _fastForward = MutableStateFlow(false)
-    val fastForward: StateFlow<Boolean> = _fastForward
-    private val speed get() = if (_fastForward.value) Config.FAST_FORWARD else 1
+    /** How many times faster the next snippets run in the video; the preview can't show that. */
+    private val _speed = MutableStateFlow(1)
+    val speed: StateFlow<Int> = _speed
 
     /** The zoom ratio while pinching and shortly after, otherwise null. */
     private val _shownZoom = MutableStateFlow<Float?>(null)
@@ -47,7 +46,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
         // At the maximum total length, stop and finish automatically.
         viewModelScope.launch {
             camera.currentMs.collect { current ->
-                if (camera.isRecording.value && session.totalMs + current / speed >= maxTotalMs.value) {
+                if (camera.isRecording.value && session.totalMs + current / speed.value >= maxTotalMs.value) {
                     finishWhenSaved = true
                     camera.stopRecording()
                 }
@@ -61,7 +60,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
             showFilters.collect { shown ->
                 if (!shown) {
                     camera.setFilters(emptyList())
-                    setFastForward(false)
+                    setSpeed(1)
                 }
             }
         }
@@ -69,7 +68,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
     fun press() {
         if (session.totalMs >= maxTotalMs.value) return
-        camera.startRecording(session.newSnippetFile(camera.filters.value, speed)) { file, startMs, isTap ->
+        camera.startRecording(session.newSnippetFile(camera.filters.value, speed.value)) { file, startMs, isTap ->
             val before = saving
             saving = viewModelScope.launch {
                 before?.join()
@@ -82,8 +81,8 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setFastForward(on: Boolean) {
-        if (!camera.isRecording.value) _fastForward.value = on
+    fun setSpeed(speed: Int) {
+        if (!camera.isRecording.value) _speed.value = speed
     }
 
     fun release() = camera.stopRecording()

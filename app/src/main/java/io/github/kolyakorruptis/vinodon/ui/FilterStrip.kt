@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Cyclone
-import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Language
@@ -43,19 +42,23 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.filter.Filter
 
 /**
  * All filters in a row that scrolls sideways, the active ones first, so that they're always in
  * sight. A tap turns a filter on or off. Fast Forward is among them too: last while it is off and
- * in front of everything, in orange, while it is on. It doesn't count as one of the two filters. Dimmed while recording, because the filters belong to the
- * whole snippet.
+ * in front of everything while it is on. Each tap makes it faster, with one more triangle, and the
+ * last one turns it off. It doesn't count as one of the two filters. Dimmed while recording, because the
+ * filters belong to the whole snippet.
  */
 @Composable
 fun FilterStrip(
@@ -64,8 +67,8 @@ fun FilterStrip(
     iconAngle: Float,
     labels: Boolean,
     onChange: (List<Filter>) -> Unit,
-    fastForward: Boolean,
-    onFastForward: (Boolean) -> Unit,
+    speed: Int,
+    onSpeed: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberLazyListState()
@@ -77,15 +80,15 @@ fun FilterStrip(
         val speedItem = {
             item(key = "fastForward") {
                 FilterItem(
-                    "Fast Forward", Icons.Filled.FastForward, fastForward, null, enabled, iconAngle, labels, Modifier.animateItem(),
+                    "Fast Forward", fastForwardIcon(speed), speed > 1, null, enabled, iconAngle, labels, Modifier.animateItem(),
                     activeColors = Triple(FastOrange, Color.Black, MaterialTheme.colorScheme.onBackground),
                 ) {
                     state.requestScrollToItem(0)
-                    onFastForward(!fastForward)
+                    onSpeed(Config.speedAfterTap(speed))
                 }
             }
         }
-        if (fastForward) speedItem()
+        if (speed > 1) speedItem()
         items(active + (Filter.entries - active.toSet()), key = { it.id }) { filter ->
             // With two, their order changes the picture.
             val number = if (active.size > 1 && filter in active) active.indexOf(filter) + 1 else null
@@ -96,7 +99,7 @@ fun FilterStrip(
                 onChange(Filter.afterTap(active, filter))
             }
         }
-        if (!fastForward) speedItem()
+        if (speed == 1) speedItem()
     }
 }
 
@@ -159,6 +162,29 @@ private fun FilterItem(
             )
         }
     }
+}
+
+/** As many triangles as the [speed], but at least two; narrower if there are more, so that they fit. */
+private fun fastForwardIcon(speed: Int): ImageVector {
+    val triangles = speed.coerceAtLeast(2)
+    val width = when (triangles) {
+        2 -> 8.5f
+        3 -> 7.25f
+        else -> 6.25f
+    }
+    val step = width + 0.5f
+    val frame = 28f
+    val start = (frame - (triangles - 1) * step - width) / 2
+    return ImageVector.Builder("FastForward$triangles", frame.dp, 24.dp, frame, 24f).apply {
+        path(fill = SolidColor(Color.Black)) {
+            repeat(triangles) {
+                moveTo(start + it * step, 6f)
+                lineToRelative(width, 6f)
+                lineToRelative(-width, 6f)
+                close()
+            }
+        }
+    }.build()
 }
 
 /** A picture to remember the filter by. */

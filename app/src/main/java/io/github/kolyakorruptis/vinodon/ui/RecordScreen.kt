@@ -104,7 +104,7 @@ fun RecordScreen(
     val diagnostics by vm.camera.diagnostics.collectAsState()
 
     val filters by vm.camera.filters.collectAsState()
-    val fastForward by vm.fastForward.collectAsState()
+    val speed by vm.speed.collectAsState()
     val showFilters by vm.showFilters.collectAsState()
     LaunchedEffect(lensFacing, filters.isNotEmpty()) { vm.camera.bind(owner) }
     LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
@@ -204,9 +204,9 @@ fun RecordScreen(
 
             SnippetProgress(
                 snippets = snippets,
-                currentMs = if (!isRecording) 0 else if (fastForward) currentMs / Config.FAST_FORWARD else currentMs,
+                currentMs = if (isRecording) currentMs / speed else 0,
                 maxMs = maxMs,
-                fastForward = fastForward,
+                speed = speed,
                 playedMs = { if (reviewing) review.positionMs else null },
                 onSnippetTap = { index -> if (!isRecording) review.open(startOfSnippet(snippets, index)) },
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
@@ -223,10 +223,10 @@ fun RecordScreen(
                         review.close()
                         vm.camera.setFilters(it)
                     },
-                    fastForward = fastForward,
-                    onFastForward = {
+                    speed = speed,
+                    onSpeed = {
                         review.close()
-                        vm.setFastForward(it)
+                        vm.setSpeed(it)
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
@@ -346,7 +346,7 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
 /**
  * Recorded share of the maximum length: one segment per snippet, and the time next to it. Single
  * pictures in a row are columns with only a fine line between them. With
- * [fastForward], the speed is in front: the preview looks as always, but the bar fills more slowly.
+ * Fast Forward, the [speed] is in front: the preview looks as always, but the bar fills more slowly.
  * While the snippets are played, a mark shows where in the video that is ([playedMs]).
  */
 @Composable
@@ -354,7 +354,7 @@ private fun SnippetProgress(
     snippets: List<Snippet>,
     currentMs: Long,
     maxMs: Long,
-    fastForward: Boolean,
+    speed: Int,
     playedMs: () -> Long?,
     onSnippetTap: (Int) -> Unit,
     modifier: Modifier,
@@ -363,8 +363,8 @@ private fun SnippetProgress(
     val background = MaterialTheme.colorScheme.background
     val usedMs = snippets.sumOf { it.durationMs } + currentMs
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (fastForward) {
-            Text("${Config.FAST_FORWARD}×", style = MaterialTheme.typography.labelLarge)
+        if (speed > 1) {
+            Text("$speed×", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(12.dp))
         }
         val mark = MaterialTheme.colorScheme.onBackground

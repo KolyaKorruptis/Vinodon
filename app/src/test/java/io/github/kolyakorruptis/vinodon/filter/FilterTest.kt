@@ -1,5 +1,6 @@
 package io.github.kolyakorruptis.vinodon.filter
 
+import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.session.Snippet
 import io.github.kolyakorruptis.vinodon.stitch.picturesFrom
 import org.junit.Assert.assertArrayEquals
@@ -92,5 +93,10 @@ class FilterTest {
     fun squareIsTheMiddleOfTheFrame() {
         assertArrayEquals(floatArrayOf(0.75f, 1f), squareScale(1440, 1080), 1e-6f)
         assertArrayEquals(floatArrayOf(1f, 0.75f), squareScale(1080, 1440), 1e-6f)
+    }
+
+    @Test
+    fun fastForwardGetsFasterWithEachTapAndThenOff() {
+        assertEquals(listOf(2, 3, 4, 1, 2), generateSequence(1, Config::speedAfterTap).drop(1).take(5).toList())
     }
 }
