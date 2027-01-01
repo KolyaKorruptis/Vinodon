@@ -70,11 +70,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kolyakorruptis.vinodon.BuildConfig
+import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.RecordingLimit
 
 @Composable
@@ -94,6 +96,7 @@ fun RecordScreen(
     val diagnostics by vm.camera.diagnostics.collectAsState()
 
     val filters by vm.camera.filters.collectAsState()
+    val fastForward by vm.fastForward.collectAsState()
     val showFilters by vm.showFilters.collectAsState()
     LaunchedEffect(lensFacing, filters.isNotEmpty()) { vm.camera.bind(owner) }
     LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
@@ -186,8 +189,9 @@ fun RecordScreen(
 
             SnippetProgress(
                 snippetMs = snippets.map { it.durationMs },
-                currentMs = if (isRecording) currentMs else 0,
+                currentMs = if (!isRecording) 0 else if (fastForward) currentMs / Config.FAST_FORWARD else currentMs,
                 maxMs = maxMs,
+                fastForward = fastForward,
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
             )
 
@@ -198,6 +202,8 @@ fun RecordScreen(
                     iconAngle = iconAngle,
                     labels = filterNames,
                     onChange = vm.camera::setFilters,
+                    fastForward = fastForward,
+                    onFastForward = vm::setFastForward,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
             }
@@ -293,13 +299,25 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
     }
 }
 
-/** Recorded share of the maximum length: one segment per snippet, and the time next to it. */
+/**
+ * Recorded share of the maximum length: one segment per snippet, and the time next to it. With
+ * [fastForward], the speed is in front: the preview looks as always, but the bar fills more slowly.
+ */
 @Composable
-private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long, modifier: Modifier) {
+private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long, fastForward: Boolean, modifier: Modifier) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     val background = MaterialTheme.colorScheme.background
     val usedMs = snippetMs.sum() + currentMs
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (fastForward) {
+            Text(
+                "${Config.FAST_FORWARD}×",
+                color = fastOrangeText(),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Spacer(Modifier.width(12.dp))
+        }
         Canvas(Modifier.weight(1f).height(10.dp).clip(CircleShape)) {
             drawRect(track)
             val pxPerMs = size.width / maxMs

@@ -3,6 +3,7 @@ package io.github.kolyakorruptis.vinodon.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.VinodonApp
 import io.github.kolyakorruptis.vinodon.camera.VideoCamera
 import kotlinx.coroutines.Job
@@ -27,6 +28,11 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     private val _finished = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val finished: SharedFlow<Unit> = _finished
 
+    /** Whether the next snippets run faster in the video; the preview can't show that. */
+    private val _fastForward = MutableStateFlow(false)
+    val fastForward: StateFlow<Boolean> = _fastForward
+    private val speed get() = if (_fastForward.value) Config.FAST_FORWARD else 1
+
     /** The zoom ratio while pinching and shortly after, otherwise null. */
     private val _shownZoom = MutableStateFlow<Float?>(null)
     val shownZoom: StateFlow<Float?> = _shownZoom
@@ -38,7 +44,7 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
         // At the maximum total length, stop and finish automatically.
         viewModelScope.launch {
             camera.currentMs.collect { current ->
-                if (camera.isRecording.value && session.totalMs + current >= maxTotalMs.value) {
+                if (camera.isRecording.value && session.totalMs + current / speed >= maxTotalMs.value) {
                     finishWhenSaved = true
                     camera.stopRecording()
                 }
@@ -49,19 +55,28 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     init {
         // Hidden filters couldn't be turned off any more.
         viewModelScope.launch {
-            showFilters.collect { shown -> if (!shown) camera.setFilters(emptyList()) }
+            showFilters.collect { shown ->
+                if (!shown) {
+                    camera.setFilters(emptyList())
+                    setFastForward(false)
+                }
+            }
         }
     }
 
     fun press() {
         if (session.totalMs >= maxTotalMs.value) return
-        camera.startRecording(session.newSnippetFile(camera.filters.value)) { file, startMs ->
+        camera.startRecording(session.newSnippetFile(camera.filters.value, speed)) { file, startMs ->
             session.add(file, startMs)
             if (finishWhenSaved) {
                 finishWhenSaved = false
                 finish()
             }
         }
+    }
+
+    fun setFastForward(on: Boolean) {
+        if (!camera.isRecording.value) _fastForward.value = on
     }
 
     fun release() = camera.stopRecording()

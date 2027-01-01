@@ -11,6 +11,9 @@ object Config {
      */
     const val STITCH_BITRATE = 8_000_000
 
+    /** How much faster snippets recorded with Fast Forward run in the video. */
+    const val FAST_FORWARD = 4
+
     /** Highest video bitrate for uploads (bit/s); long videos get less to fit the server's size limit. */
     const val UPLOAD_MAX_BITRATE = 6_000_000
 

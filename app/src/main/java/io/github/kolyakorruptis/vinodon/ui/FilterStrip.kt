@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Contrast
 import androidx.compose.material.icons.filled.Cyclone
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FilterVintage
 import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Language
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -51,7 +53,8 @@ import io.github.kolyakorruptis.vinodon.filter.Filter
 
 /**
  * All filters in a row that scrolls sideways, the active ones first, so that they're always in
- * sight. A tap turns a filter on or off. Dimmed while recording, because the filters belong to the
+ * sight. A tap turns a filter on or off. Fast Forward is among them too: last while it is off and
+ * in front of everything, in orange, while it is on. It doesn't count as one of the two filters. Dimmed while recording, because the filters belong to the
  * whole snippet.
  */
 @Composable
@@ -61,6 +64,8 @@ fun FilterStrip(
     iconAngle: Float,
     labels: Boolean,
     onChange: (List<Filter>) -> Unit,
+    fastForward: Boolean,
+    onFastForward: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberLazyListState()
@@ -69,6 +74,18 @@ fun FilterStrip(
         state,
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
+        val speedItem = {
+            item(key = "fastForward") {
+                FilterItem(
+                    "Fast Forward", Icons.Filled.FastForward, fastForward, null, enabled, iconAngle, labels, Modifier.animateItem(),
+                    activeColors = Triple(FastOrange, Color.Black, fastOrangeText()),
+                ) {
+                    state.requestScrollToItem(0)
+                    onFastForward(!fastForward)
+                }
+            }
+        }
+        if (fastForward) speedItem()
         items(active + (Filter.entries - active.toSet()), key = { it.id }) { filter ->
             // With two, their order changes the picture.
             val number = if (active.size > 1 && filter in active) active.indexOf(filter) + 1 else null
@@ -79,10 +96,14 @@ fun FilterStrip(
                 onChange(Filter.afterTap(active, filter))
             }
         }
+        if (!fastForward) speedItem()
     }
 }
 
-/** An active one has a coloured circle; [number] is its place in the order, if that matters. */
+/**
+ * An active one has a coloured circle; [number] is its place in the order, if that matters.
+ * [activeColors] are those of the circle, the icon and the name.
+ */
 @Composable
 private fun FilterItem(
     name: String,
@@ -93,11 +114,14 @@ private fun FilterItem(
     iconAngle: Float,
     showName: Boolean,
     modifier: Modifier,
+    activeColors: Triple<Color, Color, Color> =
+        MaterialTheme.colorScheme.run { Triple(primary, onPrimary, primary) },
     onClick: () -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val circle by animateColorAsState(if (active) scheme.primary else scheme.secondaryContainer, label = "filterCircle")
-    val content by animateColorAsState(if (active) scheme.onPrimary else scheme.onSecondaryContainer, label = "filterIcon")
+    val (activeCircle, activeIcon, activeName) = activeColors
+    val circle by animateColorAsState(if (active) activeCircle else scheme.secondaryContainer, label = "filterCircle")
+    val content by animateColorAsState(if (active) activeIcon else scheme.onSecondaryContainer, label = "filterIcon")
     Column(
         // Narrow enough that the last visible filter is cut off, which shows that there are more.
         modifier
@@ -126,7 +150,7 @@ private fun FilterItem(
             Spacer(Modifier.height(4.dp))
             Text(
                 name,
-                color = if (active) scheme.primary else scheme.onBackground,
+                color = if (active) activeName else scheme.onBackground,
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                 textAlign = TextAlign.Center,
                 minLines = 2,

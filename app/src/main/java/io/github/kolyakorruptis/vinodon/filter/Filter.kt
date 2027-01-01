@@ -371,9 +371,17 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
         fun afterTap(active: List<Filter>, tapped: Filter): List<Filter> =
             if (tapped in active) active - tapped else (active + tapped).takeLast(MAX_ACTIVE)
 
-        /** Name for a new snippet: sorts by time, and remembers its filters in their order. */
-        fun snippetName(timeMs: Long, filters: List<Filter>) =
-            (listOf("snippet", "$timeMs") + filters.map { it.id }).joinToString("-") + ".mp4"
+        /** Name for a new snippet: sorts by time, and remembers its filters in their order and its [speed]. */
+        fun snippetName(timeMs: Long, filters: List<Filter>, speed: Int = 1) =
+            (listOf("snippet", "$timeMs") + filters.map { it.id } + listOfNotNull("x$speed".takeIf { speed > 1 }))
+                .joinToString("-") + ".mp4"
+
+        /** How many times faster the snippet runs in the video than it was recorded. */
+        fun speedOf(snippet: File): Int =
+            snippet.nameWithoutExtension.split("-").drop(2).firstNotNullOfOrNull { SPEED.matchEntire(it) }
+                ?.groupValues?.get(1)?.toIntOrNull() ?: 1
+
+        private val SPEED = Regex("x([1-9][0-9]?)")
 
         private const val CLOCK_ROUND_MS = 600_000L
 

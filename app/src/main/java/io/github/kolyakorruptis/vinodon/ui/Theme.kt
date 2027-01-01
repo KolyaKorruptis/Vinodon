@@ -11,6 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -20,6 +21,13 @@ val RecordRed = Color(0xFFE53935)
 
 /** The snippet being recorded right now, in the progress bar. */
 val RecordRedBright = Color(0xFFFF8A80)
+
+/** Fast Forward while it is on: it isn't a filter, so it has its own colour. */
+val FastOrange = Color(0xFFFF9800)
+
+/** [FastOrange] for text on the background. */
+@Composable
+fun fastOrangeText() = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) FastOrange else Color(0xFFB84A00)
 
 /** The dark theme's background; the launch screen has the same, see colors.xml. */
 private val DarkGrey = Color(0xFF161616)

@@ -13,10 +13,10 @@ private const val STATIC_US = 250_000L
 private const val SHORTEST_US = 500_000L
 
 /**
- * When the static begins, counted from the snippet's first frame; null for none. Read from the
+ * When the static begins in the video, counted from the snippet's first frame; null for none. Read from the
  * frames themselves, because the sound may be longer than the picture.
  */
-internal fun staticAfterUs(file: File, durationMs: Long): Long? {
+internal fun staticAfterUs(file: File, recordedMs: Long, speed: Int): Long? {
     val extractor = MediaExtractor()
     return try {
         extractor.setDataSource(file.absolutePath)
@@ -24,11 +24,11 @@ internal fun staticAfterUs(file: File, durationMs: Long): Long? {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
         } ?: return null
         extractor.selectTrack(track)
-        val first = extractor.sampleTime
-        extractor.seekTo(maxOf(durationMs * 1000 - 1_500_000, 0), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        val first = extractor.sampleTime / speed
+        extractor.seekTo(maxOf(recordedMs * 1000 - 1_500_000 * speed, 0), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
         val times = mutableListOf<Long>()
         while (extractor.sampleTime >= 0) {
-            times += extractor.sampleTime
+            times += extractor.sampleTime / speed
             extractor.advance()
         }
         staticAfterUs(first, times)

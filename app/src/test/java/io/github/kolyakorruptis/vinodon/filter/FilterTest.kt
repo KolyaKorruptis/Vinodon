@@ -1,5 +1,6 @@
 package io.github.kolyakorruptis.vinodon.filter
 
+import io.github.kolyakorruptis.vinodon.session.Snippet
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -28,6 +29,19 @@ class FilterTest {
         assertEquals(Filter.clock(1_234_567 + 1000), Filter.clock(Filter.startOf(File(name))!! + 1000), 0f)
         assertEquals(Filter.clock(1_199_500 + 1000), Filter.clock(1_199_500 % 600_000 + 1000), 0f)
         assertEquals(null, Filter.startOf(File("snippet-1798205474231-tvwall.mp4")))
+    }
+
+    @Test
+    fun snippetsRememberTheirSpeed() {
+        val name = Filter.withStart(Filter.snippetName(1798205474231, listOf(Filter.PIXEL), speed = 4), 5_000)
+        assertEquals("snippet-1798205474231-pixel-x4-t5000.mp4", name)
+        assertEquals(4, Filter.speedOf(File(name)))
+        assertEquals(5_000L, Filter.startOf(File(name)))
+        assertEquals(listOf(Filter.PIXEL), Filter.of(File(name)))
+        assertEquals(1, Filter.speedOf(File(Filter.snippetName(1798205474231, Filter.entries))))
+        // The length that counts is the one in the video.
+        assertEquals(2_000L, Snippet(File(name), 8_000).durationMs)
+        assertEquals(8_000L, Snippet(File("snippet-1798205474231.mp4"), 8_000).durationMs)
     }
 
     @Test

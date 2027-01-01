@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.audio.ToInt16PcmAudioProcessor
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
@@ -75,7 +76,7 @@ class Stitcher(
         scope.launch {
             val gains = withContext(Dispatchers.IO) { snippets.map { AudioAnalysis.levellingGain(it.file) } }
             val statics = withContext(Dispatchers.IO) {
-                snippets.map { if (it.filters.any { f -> f.endsInStatic }) staticAfterUs(it.file, it.durationMs) else null }
+                snippets.map { if (it.filters.any { f -> f.endsInStatic }) staticAfterUs(it.file, it.recordedMs, it.speed) else null }
             }
             Log.i(TAG, "Snippet gains: " + gains.joinToString { "%.2f".format(it) })
             export(snippets, gains, statics, onSuccess)
@@ -99,6 +100,7 @@ class Stitcher(
             val audio = if (sound.isEmpty()) sound else listOf(ToInt16PcmAudioProcessor()) + sound
             EditedMediaItem.Builder(MediaItem.fromUri(snippet.file.toURI().toString()))
                 .setEffects(Effects(audio, picture))
+                .apply { if (snippet.speed > 1) fastForward(snippet.speed) }
                 .build()
         }
         // Declaring both track types makes Transformer fill snippets without sound (recorded
@@ -146,6 +148,15 @@ class Stitcher(
         handler.post(progressPoller)
     }
 
+    /** Speeds up picture and sound, voices get high; filters and hiss come after that and keep their pace. */
+    private fun EditedMediaItem.Builder.fastForward(speed: Int) {
+        setSpeed(object : SpeedProvider {
+            override fun getSpeed(timeUs: Long) = speed.toFloat()
+            override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET
+        })
+        setFrameRate(FRAME_RATE) // The most, by leaving out frames.
+    }
+
     /** Forget a finished or failed result (after the screen showing it is left). */
     fun reset() {
         if (_state.value !is StitchState.Running) _state.value = StitchState.Idle
@@ -164,5 +175,6 @@ class Stitcher(
 
     private companion object {
         const val TAG = "Stitcher"
+        const val FRAME_RATE = 30
     }
 }
