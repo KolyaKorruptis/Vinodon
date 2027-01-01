@@ -35,12 +35,12 @@ class FilterTest {
 
     @Test
     fun snippetsRememberTheirSpeed() {
-        val name = Filter.withStart(Filter.snippetName(1798205474231, listOf(Filter.PIXEL), speed = 4), 5_000)
+        val name = Filter.withStart(Filter.snippetName(1798205474231, listOf(Filter.PIXEL), speed = 4.0), 5_000)
         assertEquals("snippet-1798205474231-pixel-x4-t5000.mp4", name)
-        assertEquals(4, Filter.speedOf(File(name)))
+        assertEquals(4.0, Filter.speedOf(File(name)), 0.0)
         assertEquals(5_000L, Filter.startOf(File(name)))
         assertEquals(listOf(Filter.PIXEL), Filter.of(File(name)))
-        assertEquals(1, Filter.speedOf(File(Filter.snippetName(1798205474231, Filter.entries))))
+        assertEquals(1.0, Filter.speedOf(File(Filter.snippetName(1798205474231, Filter.entries))), 0.0)
         // The length that counts is the one in the video.
         assertEquals(2_000L, Snippet(File(name), 8_000).durationMs)
         assertEquals(8_000L, Snippet(File("snippet-1798205474231.mp4"), 8_000).durationMs)
@@ -50,7 +50,7 @@ class FilterTest {
     fun picturesInARowBelongTogether() {
         val name = Filter.pictureName("snippet-1798205474231-pixel-x3-t5000.mp4")
         assertEquals("snippet-1798205474231-pixel-t5000.jpg", name)
-        assertEquals(1, Filter.speedOf(File(name)))
+        assertEquals(1.0, Filter.speedOf(File(name)), 0.0)
         fun snippet(name: String) = Snippet(File(name), 100)
         val snippets = listOf("1-pixel-t5000.jpg", "2-pixel-t9000.jpg", "3-pixel-t500.jpg", "4-t700.jpg", "5-pixel-t800.mp4", "6-pixel-t900.jpg")
             .map { snippet("snippet-$it") }
@@ -97,6 +97,18 @@ class FilterTest {
 
     @Test
     fun fastForwardGetsFasterWithEachTapAndThenOff() {
-        assertEquals(listOf(2, 3, 4, 1, 2), generateSequence(1, Config::speedAfterTap).drop(1).take(5).toList())
+        assertEquals(listOf(2.0, 3.0, 4.0, 1.0, 2.0), generateSequence(1.0) { Config.speedAfterTap(it, Config.FAST_FORWARD) }.drop(1).take(5).toList())
+        // From Fast Forward straight to Slow Motion, and off again.
+        assertEquals(0.5, Config.speedAfterTap(3.0, listOf(0.5)), 0.0)
+        assertEquals(1.0, Config.speedAfterTap(0.5, listOf(0.5)), 0.0)
+    }
+
+    @Test
+    fun slowMotionIsInTheNameAndDoublesTheLength() {
+        val name = Filter.withStart(Filter.snippetName(1798205474231, listOf(Filter.PIXEL), speed = 0.5), 5_000)
+        assertEquals("snippet-1798205474231-pixel-s2-t5000.mp4", name)
+        assertEquals(4_000L, Snippet(File(name), 2_000).durationMs)
+        assertEquals(listOf(Filter.PIXEL), Filter.of(File(name)))
+        assertEquals("snippet-1798205474231-pixel-t5000.jpg", Filter.pictureName(name))
     }
 }

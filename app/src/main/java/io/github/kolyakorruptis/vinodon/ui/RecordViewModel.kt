@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class RecordViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -28,9 +29,9 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     private val _finished = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val finished: SharedFlow<Unit> = _finished
 
-    /** How many times faster the next snippets run in the video; the preview can't show that. */
-    private val _speed = MutableStateFlow(1)
-    val speed: StateFlow<Int> = _speed
+    /** How many times faster the next snippets run in the video, less than 1 for slow motion; the preview can't show that. */
+    private val _speed = MutableStateFlow(1.0)
+    val speed: StateFlow<Double> = _speed
 
     /** The zoom ratio while pinching and shortly after, otherwise null. */
     private val _shownZoom = MutableStateFlow<Float?>(null)
@@ -55,12 +56,19 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // The other camera may not manage slow motion.
+        viewModelScope.launch {
+            camera.slowdown.collect { if (it == 1 && _speed.value < 1) _speed.value = 1.0 }
+        }
+    }
+
+    init {
         // Hidden filters couldn't be turned off any more.
         viewModelScope.launch {
             showFilters.collect { shown ->
                 if (!shown) {
                     camera.setFilters(emptyList())
-                    setSpeed(1)
+                    setSpeed(1.0)
                 }
             }
         }
@@ -81,8 +89,10 @@ class RecordViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun setSpeed(speed: Int) {
-        if (!camera.isRecording.value) _speed.value = speed
+    fun setSpeed(speed: Double) {
+        if (camera.isRecording.value) return
+        _speed.value = speed
+        camera.setSlowdown(if (speed < 1) (1 / speed).roundToInt() else 1)
     }
 
     fun release() = camera.stopRecording()

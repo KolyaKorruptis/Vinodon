@@ -105,8 +105,10 @@ fun RecordScreen(
 
     val filters by vm.camera.filters.collectAsState()
     val speed by vm.speed.collectAsState()
+    val slowdown by vm.camera.slowdown.collectAsState()
+    val slowdowns by vm.camera.slowdowns.collectAsState()
     val showFilters by vm.showFilters.collectAsState()
-    LaunchedEffect(lensFacing, filters.isNotEmpty()) { vm.camera.bind(owner) }
+    LaunchedEffect(lensFacing, filters.isNotEmpty(), slowdown) { vm.camera.bind(owner) }
     LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
 
     val review = remember { ReviewState() }
@@ -204,7 +206,7 @@ fun RecordScreen(
 
             SnippetProgress(
                 snippets = snippets,
-                currentMs = if (isRecording) currentMs / speed else 0,
+                currentMs = if (isRecording) (currentMs / speed).toLong() else 0,
                 maxMs = maxMs,
                 speed = speed,
                 playedMs = { if (reviewing) review.positionMs else null },
@@ -224,6 +226,7 @@ fun RecordScreen(
                         vm.camera.setFilters(it)
                     },
                     speed = speed,
+                    slowdowns = slowdowns,
                     onSpeed = {
                         review.close()
                         vm.setSpeed(it)
@@ -263,7 +266,7 @@ private val RECORD_ROW_HEIGHT = 112.dp
 
 /** Where the snippet begins in the video, in ms: rounded up, so that nothing of the one before is seen. */
 private fun startOfSnippet(snippets: List<Snippet>, index: Int): Long =
-    if (index == 0) 0 else snippets.take(index).sumOf { it.recordedMs * 1000 / it.speed } / 1000 + 1
+    if (index == 0) 0 else snippets.take(index).sumOf { (it.recordedMs * 1000 / it.speed).toLong() } / 1000 + 1
 
 private const val PINCH_HINT = "Pinch to zoom"
 
@@ -346,7 +349,8 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
 /**
  * Recorded share of the maximum length: one segment per snippet, and the time next to it. Single
  * pictures in a row are columns with only a fine line between them. With
- * Fast Forward, the [speed] is in front: the preview looks as always, but the bar fills more slowly.
+ * Fast Forward or Slow Motion, the [speed] is in front: the preview looks as always, but the bar
+ * fills more slowly or faster.
  * While the snippets are played, a mark shows where in the video that is ([playedMs]).
  */
 @Composable
@@ -354,7 +358,7 @@ private fun SnippetProgress(
     snippets: List<Snippet>,
     currentMs: Long,
     maxMs: Long,
-    speed: Int,
+    speed: Double,
     playedMs: () -> Long?,
     onSnippetTap: (Int) -> Unit,
     modifier: Modifier,
@@ -363,8 +367,13 @@ private fun SnippetProgress(
     val background = MaterialTheme.colorScheme.background
     val usedMs = snippets.sumOf { it.durationMs } + currentMs
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        if (speed > 1) {
-            Text("$speed×", style = MaterialTheme.typography.labelLarge)
+        if (speed != 1.0) {
+            val label = when (speed) {
+                0.5 -> "½"
+                0.25 -> "¼"
+                else -> "${speed.roundToInt()}"
+            }
+            Text("$label×", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(12.dp))
         }
         val mark = MaterialTheme.colorScheme.onBackground

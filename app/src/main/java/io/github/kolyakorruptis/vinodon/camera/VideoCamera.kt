@@ -12,11 +12,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.util.Range
 import android.view.Surface
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.AspectRatio
 import androidx.camera.core.Camera
+import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.MirrorMode
@@ -87,6 +89,15 @@ class VideoCamera(private val context: Context) {
     /** The filters shown in the preview, oldest first; recordings themselves stay unfiltered, see [Filter]. */
     private val _filters = MutableStateFlow(emptyList<Filter>())
     val filters: StateFlow<List<Filter>> = _filters.asStateFlow()
+
+    /** For slow motion: how many times as many pictures as usual are taken, 1 is off. */
+    private val _slowdown = MutableStateFlow(1)
+    val slowdown: StateFlow<Int> = _slowdown.asStateFlow()
+
+    /** What this camera can do of that, and with it how slow slow motion can be. */
+    private val _slowdowns = MutableStateFlow(emptyList<Int>())
+    val slowdowns: StateFlow<List<Int>> = _slowdowns.asStateFlow()
+
     private var previewFilter: PreviewFilter? = null
     private var boundLens: Int? = null
 
@@ -118,10 +129,74 @@ class VideoCamera(private val context: Context) {
         }
         val info = p.getCameraInfo(selector)
 
-        val previewStab = Preview.getPreviewCapabilities(info).isStabilizationSupported
-        val recorderStab = Recorder.getVideoCapabilities(info).isStabilizationSupported
-        val canVerify = canVerifyFeatureCombinations(info)
-        val useFeatureGroup = canVerify && (previewStab || recorderStab)
+        // Without a filter, the preview comes straight from the camera.
+        val effect = _filters.value.takeIf { it.isNotEmpty() }?.let { filters ->
+            val processor = previewFilter ?: PreviewFilter(onError = ::onFilterError).also { previewFilter = it }
+            processor.filters = filters
+            processor.deviceRotation = deviceRotation
+            processor.mirrored = _lensFacing.value == CameraSelector.LENS_FACING_FRONT
+            processor.effect
+        }
+        // Switching a filter on or off binds again; that must not change the zoom.
+        val zoomBefore = camera?.cameraInfo?.zoomState?.value?.zoomRatio.takeIf { boundLens == _lensFacing.value }
+
+        val possible = SLOWDOWNS.filter { slowSetup(info, it, null) != null }
+        _slowdowns.value = possible
+        if (_slowdown.value !in possible) _slowdown.value = 1
+        val setup = (if (_slowdown.value > 1) slowSetup(info, _slowdown.value, effect) else null)
+            ?: setup(info, NORMAL_FPS, withStabilization = true, effect).also { _slowdown.value = 1 }
+        setup.preview.setSurfaceProvider(mainExecutor) { request -> _surfaceRequest.value = request }
+        if (setup.usesFeatures) {
+            setup.config.setFeatureSelectionListener(mainExecutor) { selected ->
+                featureInfo = "granted: " + selected.joinToString { describe(it) }.ifEmpty { "nothing" }
+                publishDiagnostics()
+            }
+        }
+
+        p.unbindAll()
+        camera = p.bindToLifecycle(owner, selector, setup.config)
+        videoCapture = setup.video
+        boundLens = _lensFacing.value
+        if (zoomBefore != null) camera?.cameraControl?.setZoomRatio(zoomBefore)
+
+        val zoom = camera?.cameraInfo?.zoomState?.value
+        bindInfo = buildString {
+            append(if (_lensFacing.value == CameraSelector.LENS_FACING_BACK) "back" else "front")
+            append(" · ${NORMAL_FPS * _slowdown.value} fps, slow: ").append(possible.ifEmpty { "no" })
+            append("\nstab: ").append(setup.stabilization)
+            if (zoom != null) append(" · zoom %.2f–%.1f×".format(zoom.minZoomRatio, zoom.maxZoomRatio))
+        }
+        featureInfo = ""
+        publishDiagnostics()
+    }
+
+    private class Setup(
+        val preview: Preview, val video: VideoCapture<Recorder>, val config: SessionConfig,
+        val usesFeatures: Boolean, val stabilization: String,
+    )
+
+    /**
+     * The camera set up for pictures [slowdown] times as often as usual, steady if possible; null
+     * if this camera can't do that outside of its special high-speed mode.
+     */
+    private fun slowSetup(info: CameraInfo, slowdown: Int, effect: CameraEffect?): Setup? {
+        val fps = NORMAL_FPS * slowdown
+        if (info.supportedFrameRateRanges.none { it.upper >= fps }) return null
+        return listOf(true, false).firstNotNullOfOrNull { steady ->
+            try {
+                setup(info, fps, steady, effect).takeIf { info.isSessionConfigSupported(it.config) }
+            } catch (e: IllegalArgumentException) {
+                Log.i(TAG, "No $fps fps, steady: $steady", e)
+                null
+            }
+        }
+    }
+
+    private fun setup(info: CameraInfo, fps: Int, withStabilization: Boolean, effect: CameraEffect?): Setup {
+        val previewStab = withStabilization && Preview.getPreviewCapabilities(info).isStabilizationSupported
+        val recorderStab = withStabilization && Recorder.getVideoCapabilities(info).isStabilizationSupported
+        // There are no features for other frame rates.
+        val useFeatureGroup = fps in listOf(NORMAL_FPS, 60) && canVerifyFeatureCombinations(info) && (previewStab || recorderStab)
 
         // 4:3, not 16:9: the square video is cut from the middle of the frame, and a square
         // from a 4:3 frame shows about a third more of the scene (and has 1440 px to scale down
@@ -148,35 +223,20 @@ class VideoCamera(private val context: Context) {
                 .build()
         )
 
-        var stabilization = "via feature group"
-        if (!useFeatureGroup) {
-            stabilization = when {
-                // Preview stabilization steadies preview and recording alike (what you see is what you get).
-                previewStab -> { previewBuilder.setPreviewStabilizationEnabled(true); "preview (legacy setter)" }
-                recorderStab -> { videoBuilder.setVideoStabilizationEnabled(true); "video only (legacy setter)" }
-                else -> "not supported"
-            }
+        val stabilization = when {
+            useFeatureGroup -> "via feature group"
+            // Preview stabilization steadies preview and recording alike (what you see is what you get).
+            previewStab -> { previewBuilder.setPreviewStabilizationEnabled(true); "preview (legacy setter)" }
+            recorderStab -> { videoBuilder.setVideoStabilizationEnabled(true); "video only (legacy setter)" }
+            else -> "none"
         }
 
+        val preview = previewBuilder.build()
         val video = videoBuilder.build()
-        val preview = previewBuilder.build().also { preview ->
-            preview.setSurfaceProvider(mainExecutor) { request -> _surfaceRequest.value = request }
-        }
-
-        // Without a filter, the preview comes straight from the camera.
-        val effect = _filters.value.takeIf { it.isNotEmpty() }?.let { filters ->
-            val processor = previewFilter ?: PreviewFilter(onError = ::onFilterError).also { previewFilter = it }
-            processor.filters = filters
-            processor.deviceRotation = deviceRotation
-            processor.mirrored = _lensFacing.value == CameraSelector.LENS_FACING_FRONT
-            processor.effect
-        }
-        // Switching a filter on or off binds again; that must not change the zoom.
-        val zoomBefore = camera?.cameraInfo?.zoomState?.value?.zoomRatio.takeIf { boundLens == _lensFacing.value }
-
         val config = SessionConfig.Builder(preview, video).apply {
             if (effect != null) addEffect(effect)
             if (useFeatureGroup) {
+                if (fps == 60) setRequiredFeatureGroup(GroupableFeature.FPS_60)
                 // Order = priority: CameraX drops trailing features first. Both stabilization
                 // kinds share one feature type, so at most one of them is chosen.
                 setPreferredFeatureGroup(
@@ -184,31 +244,11 @@ class VideoCamera(private val context: Context) {
                     GroupableFeature.PREVIEW_STABILIZATION,
                     GroupableFeatures.VIDEO_STABILIZATION,
                 )
+            } else if (fps != NORMAL_FPS) {
+                setFrameRateRange(Range(fps, fps))
             }
         }.build()
-        if (useFeatureGroup) {
-            config.setFeatureSelectionListener(mainExecutor) { selected ->
-                featureInfo = "granted: " + selected.joinToString { describe(it) }.ifEmpty { "nothing" }
-                publishDiagnostics()
-            }
-        }
-
-        p.unbindAll()
-        camera = p.bindToLifecycle(owner, selector, config)
-        videoCapture = video
-        boundLens = _lensFacing.value
-        if (zoomBefore != null) camera?.cameraControl?.setZoomRatio(zoomBefore)
-
-        val zoom = camera?.cameraInfo?.zoomState?.value
-        bindInfo = buildString {
-            append(if (_lensFacing.value == CameraSelector.LENS_FACING_BACK) "back" else "front")
-            append(" · feature query ").append(if (canVerify) "yes" else "no")
-            append(" · stab: ").append(stabilization)
-            append("\nstab support: preview ").append(previewStab).append(", video ").append(recorderStab)
-            if (zoom != null) append(" · zoom %.2f–%.1f×".format(zoom.minZoomRatio, zoom.maxZoomRatio))
-        }
-        featureInfo = ""
-        publishDiagnostics()
+        return Setup(preview, video, config, useFeatureGroup, stabilization)
     }
 
     /** Called with the phone's physical orientation; the UI itself stays portrait. */
@@ -238,6 +278,13 @@ class VideoCamera(private val context: Context) {
         _filters.value = filters
         if (filters.isNotEmpty()) previewFilter?.filters = filters
         // RecordScreen rebinds when the first filter comes on or the last one goes off.
+    }
+
+    fun setSlowdown(slowdown: Int) {
+        if (current != null || slowdown == _slowdown.value) return
+        videoCapture = null // Nothing can be recorded at the old rate any more.
+        _slowdown.value = slowdown
+        // RecordScreen rebinds when it changes.
     }
 
     private fun onFilterError(e: Throwable) {
@@ -387,6 +434,7 @@ class VideoCamera(private val context: Context) {
         GroupableFeatures.FHD_RECORDING -> "FHD"
         GroupableFeature.PREVIEW_STABILIZATION -> "preview stabilization"
         GroupableFeatures.VIDEO_STABILIZATION -> "video stabilization"
+        GroupableFeature.FPS_60 -> "60 fps"
         else -> feature.toString()
     }
 
@@ -400,6 +448,11 @@ class VideoCamera(private val context: Context) {
 
     private companion object {
         const val TAG = "VideoCamera"
+
+        const val NORMAL_FPS = 30
+
+        /** Half and a quarter of the speed need 60 and 120 pictures per second. */
+        val SLOWDOWNS = listOf(2, 4)
 
         /** A shorter press takes a single picture. */
         const val TAP_MS = 400L

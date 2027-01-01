@@ -1,6 +1,7 @@
 package io.github.kolyakorruptis.vinodon.filter
 
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * The camera filters. Snippets are recorded without them; the preview shows the filter live
@@ -372,20 +373,29 @@ enum class Filter(val id: String, val label: String, val glsl: String, val endsI
             if (tapped in active) active - tapped else (active + tapped).takeLast(MAX_ACTIVE)
 
         /** Name for a new snippet: sorts by time, and remembers its filters in their order and its [speed]. */
-        fun snippetName(timeMs: Long, filters: List<Filter>, speed: Int = 1) =
-            (listOf("snippet", "$timeMs") + filters.map { it.id } + listOfNotNull("x$speed".takeIf { speed > 1 }))
+        fun snippetName(timeMs: Long, filters: List<Filter>, speed: Double = 1.0) =
+            (listOf("snippet", "$timeMs") + filters.map { it.id } + listOfNotNull(speedName(speed)))
                 .joinToString("-") + ".mp4"
+
+        /** Two times faster is x2, half the speed s2. */
+        private fun speedName(speed: Double) = when {
+            speed > 1 -> "x${speed.roundToInt()}"
+            speed < 1 -> "s${(1 / speed).roundToInt()}"
+            else -> null
+        }
 
         /** Name for the picture taken from a snippet; a single picture has no speed. */
         fun pictureName(snippetName: String) =
             snippetName.removeSuffix(".mp4").split("-").filterNot { SPEED.matches(it) }.joinToString("-") + ".jpg"
 
-        /** How many times faster the snippet runs in the video than it was recorded. */
-        fun speedOf(snippet: File): Int =
-            snippet.nameWithoutExtension.split("-").drop(2).firstNotNullOfOrNull { SPEED.matchEntire(it) }
-                ?.groupValues?.get(1)?.toIntOrNull() ?: 1
+        /** How many times faster the snippet runs in the video than it was recorded; less than 1 for slow motion. */
+        fun speedOf(snippet: File): Double {
+            val (kind, times) = snippet.nameWithoutExtension.split("-").drop(2)
+                .firstNotNullOfOrNull { SPEED.matchEntire(it) }?.destructured ?: return 1.0
+            return if (kind == "x") times.toDouble() else 1 / times.toDouble()
+        }
 
-        private val SPEED = Regex("x([1-9][0-9]?)")
+        private val SPEED = Regex("([xs])([1-9][0-9]?)")
 
         private const val CLOCK_ROUND_MS = 600_000L
 

@@ -52,12 +52,12 @@ fun snippetComposition(snippets: List<Snippet>, gains: List<Float>?, statics: Li
                 .setRemoveAudio(gains == null)
                 .apply {
                     if (gains == null) setDurationUs(snippet.recordedMs * 1000) // The player needs it.
-                    if (snippet.speed > 1) fastForward(snippet.speed)
+                    if (snippet.speed != 1.0) changeSpeed(snippet.speed)
                 }
         }.build()
         items += item
         val used = maxOf(1, pictures.size)
-        startUs += snippet.recordedMs * 1000 / snippet.speed * used
+        startUs += (snippet.recordedMs * 1000 / snippet.speed).toLong() * used
         i += used
     }
     // Declaring both track types makes Transformer fill snippets without sound (recorded
@@ -74,8 +74,8 @@ private val Snippet.uri get() = file.toURI().toString()
 
 private const val FRAME_RATE = 30
 
-/** Speeds up picture and sound, voices get high; filters and hiss come after that and keep their pace. */
-private fun EditedMediaItem.Builder.fastForward(speed: Int) {
+/** Changes the speed of picture and sound, voices get high or deep; filters and hiss come after that and keep their pace. */
+private fun EditedMediaItem.Builder.changeSpeed(speed: Double) {
     setSpeed(object : SpeedProvider {
         override fun getSpeed(timeUs: Long) = speed.toFloat()
         override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET

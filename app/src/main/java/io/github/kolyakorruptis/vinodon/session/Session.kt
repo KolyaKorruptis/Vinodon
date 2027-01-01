@@ -15,10 +15,10 @@ import java.io.File
 class Snippet(val file: File, val recordedMs: Long) {
     /** Taken with a tap: a single picture instead of a video. */
     val isPicture: Boolean = file.extension == "jpg"
-    val speed: Int = Filter.speedOf(file)
+    val speed: Double = Filter.speedOf(file)
 
     /** How long it is in the video. */
-    val durationMs: Long get() = recordedMs / speed
+    val durationMs: Long get() = (recordedMs / speed).toLong()
     val filters: List<Filter> get() = Filter.of(file)
     val startMs: Long? get() = Filter.startOf(file)
 }
@@ -40,7 +40,7 @@ class Session(private val dir: File) {
     /** Length of the video so far. */
     val totalMs: Long get() = _snippets.value.sumOf { it.durationMs }
 
-    fun newSnippetFile(filters: List<Filter>, speed: Int): File {
+    fun newSnippetFile(filters: List<Filter>, speed: Double): File {
         dir.mkdirs()
         return File(dir, Filter.snippetName(System.currentTimeMillis(), filters, speed))
     }

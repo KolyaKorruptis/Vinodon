@@ -12,10 +12,10 @@ object Config {
     const val STITCH_BITRATE = 8_000_000
 
     /** How much faster snippets recorded with Fast Forward run in the video: one more step with each tap. */
-    val FAST_FORWARD = listOf(2, 3, 4)
+    val FAST_FORWARD = listOf(2.0, 3.0, 4.0)
 
-    /** The speed after a tap on Fast Forward; 1 is off, and comes after the fastest. */
-    fun speedAfterTap(speed: Int): Int = FAST_FORWARD.firstOrNull { it > speed } ?: 1
+    /** The speed after a tap on a button that goes through [steps]; 1 is off, and comes after the last. */
+    fun speedAfterTap(speed: Double, steps: List<Double>): Double = steps.getOrElse(steps.indexOf(speed) + 1) { 1.0 }
 
     /** How long a single picture, taken with a tap, is shown in the video: 10 per second, for stop motion. */
     const val PICTURE_MS = 100L

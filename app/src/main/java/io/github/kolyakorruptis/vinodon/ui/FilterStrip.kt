@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.SlowMotionVideo
 import androidx.compose.material.icons.filled.VideogameAsset
 import androidx.compose.material.icons.filled.Vignette
 import androidx.compose.material.icons.filled.Visibility
@@ -52,12 +53,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.filter.Filter
+import kotlin.math.roundToInt
 
 /**
  * All filters in a row that scrolls sideways, the active ones first, so that they're always in
- * sight. A tap turns a filter on or off. Fast Forward is among them too: last while it is off and
- * in front of everything while it is on. Each tap makes it faster, with one more triangle, and the
- * last one turns it off. It doesn't count as one of the two filters. Dimmed while recording, because the
+ * sight. A tap turns a filter on or off. Fast Forward and Slow Motion are among them too: last while they're
+ * off and in front of everything while one is on. Slow Motion needs a camera that can do [slowdowns]. Each tap makes them faster or slower, with one more triangle, and the
+ * last one turns them off. They don't count as one of the two filters. Dimmed while recording, because the
  * filters belong to the whole snippet.
  */
 @Composable
@@ -67,8 +69,9 @@ fun FilterStrip(
     iconAngle: Float,
     labels: Boolean,
     onChange: (List<Filter>) -> Unit,
-    speed: Int,
-    onSpeed: (Int) -> Unit,
+    speed: Double,
+    slowdowns: List<Int>,
+    onSpeed: (Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state = rememberLazyListState()
@@ -77,18 +80,19 @@ fun FilterStrip(
         state,
         contentPadding = PaddingValues(horizontal = 4.dp),
     ) {
-        val speedItem = {
-            item(key = "fastForward") {
-                FilterItem(
-                    "Fast Forward", fastForwardIcon(speed), speed > 1, null, enabled, iconAngle, labels, Modifier.animateItem(),
-                    activeColors = Triple(FastOrange, Color.Black, MaterialTheme.colorScheme.onBackground),
-                ) {
-                    state.requestScrollToItem(0)
-                    onSpeed(Config.speedAfterTap(speed))
-                }
+        fun speedItem(name: String, icon: ImageVector, steps: List<Double>) = item(key = name) {
+            FilterItem(
+                name, icon, speed in steps, null, enabled, iconAngle, labels, Modifier.animateItem(),
+                activeColors = Triple(FastOrange, Color.Black, MaterialTheme.colorScheme.onBackground),
+            ) {
+                state.requestScrollToItem(0)
+                onSpeed(Config.speedAfterTap(speed, steps))
             }
         }
-        if (speed > 1) speedItem()
+        val fast = { speedItem("Fast Forward", fastForwardIcon(speed.roundToInt()), Config.FAST_FORWARD) }
+        val slow = { speedItem("Slow Motion", Icons.Filled.SlowMotionVideo, slowdowns.map { 1.0 / it }) }
+        if (speed > 1) fast()
+        if (speed < 1) slow()
         items(active + (Filter.entries - active.toSet()), key = { it.id }) { filter ->
             // With two, their order changes the picture.
             val number = if (active.size > 1 && filter in active) active.indexOf(filter) + 1 else null
@@ -99,7 +103,8 @@ fun FilterStrip(
                 onChange(Filter.afterTap(active, filter))
             }
         }
-        if (speed == 1) speedItem()
+        if (speed <= 1) fast()
+        if (speed >= 1 && slowdowns.isNotEmpty()) slow()
     }
 }
 
