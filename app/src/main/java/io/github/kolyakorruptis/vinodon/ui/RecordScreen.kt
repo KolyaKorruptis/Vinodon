@@ -85,6 +85,7 @@ import io.github.kolyakorruptis.vinodon.BuildConfig
 import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.RecordingLimit
 import io.github.kolyakorruptis.vinodon.session.Snippet
+import kotlin.math.roundToInt
 
 @Composable
 fun RecordScreen(
@@ -400,9 +401,13 @@ private fun SnippetProgress(
             drawRect(track)
             val pxPerMs = size.width / maxMs
             val gap = 2.dp.toPx()
+            var endMs = 0L
             var x = 0f
             for ((index, ms) in (snippets.map { it.durationMs } + currentMs).withIndex()) {
-                val w = ms * pxPerMs
+                endMs += ms
+                // On whole pixels, otherwise the fine lines get blurred and look unequal.
+                val end = (endMs * pxPerMs).roundToInt().toFloat()
+                val w = end - x
                 if (w <= 0f) continue
                 val isCurrent = index == snippets.size
                 drawRect(
@@ -410,11 +415,11 @@ private fun SnippetProgress(
                     topLeft = Offset(x, 0f),
                     size = Size(w, size.height),
                 )
-                x += w
+                x = end
                 // The mark after a finished snippet, where the next one starts.
                 if (isCurrent) continue
                 val fine = snippets[index].isPicture && snippets.getOrNull(index + 1)?.isPicture != false
-                val mark = if (!fine) gap else if (w >= 6f) 2f else 0f
+                val mark = if (!fine) gap else if (ms * pxPerMs >= 6f) 2f else 0f
                 drawRect(background, Offset(x - mark, 0f), Size(mark, size.height))
             }
         }
