@@ -70,7 +70,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -310,11 +309,7 @@ private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long,
     val usedMs = snippetMs.sum() + currentMs
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (fastForward) {
-            Text(
-                "${Config.FAST_FORWARD}×",
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.labelLarge,
-            )
+            Text("${Config.FAST_FORWARD}×", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(12.dp))
         }
         Canvas(Modifier.weight(1f).height(10.dp).clip(CircleShape)) {
