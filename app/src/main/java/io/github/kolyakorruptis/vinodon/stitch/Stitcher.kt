@@ -4,27 +4,16 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
-import androidx.media3.common.audio.SpeedProvider
-import androidx.media3.common.audio.ToInt16PcmAudioProcessor
-import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
-import androidx.media3.transformer.EditedMediaItem
-import androidx.media3.transformer.EditedMediaItemSequence
-import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import io.github.kolyakorruptis.vinodon.Config
-import io.github.kolyakorruptis.vinodon.filter.VideoFilter
 import io.github.kolyakorruptis.vinodon.library.VideoItem
 import io.github.kolyakorruptis.vinodon.library.VideoLibrary
 import io.github.kolyakorruptis.vinodon.media.AudioAnalysis
-import io.github.kolyakorruptis.vinodon.media.HissAudioProcessor
-import io.github.kolyakorruptis.vinodon.media.LevellingAudioProcessor
 import io.github.kolyakorruptis.vinodon.media.videoEncoderFactory
 import io.github.kolyakorruptis.vinodon.session.Snippet
 import kotlinx.coroutines.CoroutineScope
@@ -84,31 +73,7 @@ class Stitcher(
     }
 
     private fun export(snippets: List<Snippet>, gains: List<Float>, statics: List<Long?>, onSuccess: () -> Unit) {
-        val square = Presentation.createForWidthAndHeight(
-            Config.OUTPUT_SIZE, Config.OUTPUT_SIZE, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
-        )
-        val items = snippets.mapIndexed { i, snippet ->
-            val gain = gains[i]
-            // The first filter also cuts out the square.
-            val picture = snippet.filters
-                .map { VideoFilter(it, Config.OUTPUT_SIZE, snippet.startMs, if (it.endsInStatic) statics[i] else null) }
-                .ifEmpty { listOf(square) }
-            val sound = listOfNotNull(
-                if (gain != 1f) LevellingAudioProcessor(gain) else null,
-                statics[i]?.let { HissAudioProcessor(it) },
-            )
-            val audio = if (sound.isEmpty()) sound else listOf(ToInt16PcmAudioProcessor()) + sound
-            EditedMediaItem.Builder(MediaItem.fromUri(snippet.file.toURI().toString()))
-                .setEffects(Effects(audio, picture))
-                .apply { if (snippet.speed > 1) fastForward(snippet.speed) }
-                .build()
-        }
-        // Declaring both track types makes Transformer fill snippets without sound (recorded
-        // without microphone permission) with silence, so the sequence stays joinable.
-        val sequence = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO))
-            .addItems(items)
-            .build()
-        val composition = Composition.Builder(sequence).build()
+        val composition = snippetComposition(snippets, gains, statics)
 
         val folder = library.newFolder()
         val output = File(folder, VideoItem.VIDEO + ".part")
@@ -148,15 +113,6 @@ class Stitcher(
         handler.post(progressPoller)
     }
 
-    /** Speeds up picture and sound, voices get high; filters and hiss come after that and keep their pace. */
-    private fun EditedMediaItem.Builder.fastForward(speed: Int) {
-        setSpeed(object : SpeedProvider {
-            override fun getSpeed(timeUs: Long) = speed.toFloat()
-            override fun getNextSpeedChangeTimeUs(timeUs: Long) = C.TIME_UNSET
-        })
-        setFrameRate(FRAME_RATE) // The most, by leaving out frames.
-    }
-
     /** Forget a finished or failed result (after the screen showing it is left). */
     fun reset() {
         if (_state.value !is StitchState.Running) _state.value = StitchState.Idle
@@ -175,6 +131,5 @@ class Stitcher(
 
     private companion object {
         const val TAG = "Stitcher"
-        const val FRAME_RATE = 30
     }
 }

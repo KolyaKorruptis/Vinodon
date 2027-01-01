@@ -2,6 +2,7 @@ package io.github.kolyakorruptis.vinodon.ui
 
 import android.view.OrientationEventListener
 import android.view.Surface
+import androidx.activity.compose.BackHandler
 import androidx.camera.compose.CameraXViewfinder
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -14,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +40,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pinch
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -54,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +66,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -77,6 +84,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import io.github.kolyakorruptis.vinodon.BuildConfig
 import io.github.kolyakorruptis.vinodon.Config
 import io.github.kolyakorruptis.vinodon.RecordingLimit
+import io.github.kolyakorruptis.vinodon.session.Snippet
 
 @Composable
 fun RecordScreen(
@@ -99,6 +107,11 @@ fun RecordScreen(
     val showFilters by vm.showFilters.collectAsState()
     LaunchedEffect(lensFacing, filters.isNotEmpty()) { vm.camera.bind(owner) }
     LaunchedEffect(Unit) { vm.finished.collect { onFinished() } }
+
+    val review = remember { ReviewState() }
+    val reviewing = review.isOpen && snippets.isNotEmpty() && !isRecording
+    LaunchedEffect(snippets.isEmpty(), isRecording) { if (snippets.isEmpty() || isRecording) review.close() }
+    BackHandler(enabled = reviewing, onBack = review::close)
 
     // The screen stays portrait; icons turn with the phone, and so does each recording.
     val deviceRotation = rememberDeviceRotation()
@@ -162,25 +175,27 @@ fun RecordScreen(
                         fontSize = 10.sp,
                         lineHeight = 12.sp,
                         fontFamily = FontFamily.Monospace,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                        modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 64.dp),
                     )
                 }
                 val hasPinched by vm.hasPinched.collectAsState()
                 val shownZoom by vm.shownZoom.collectAsState()
                 ZoomLabel(
-                    text = shownZoom?.let { "%.1f×".format(it) } ?: PINCH_HINT.takeIf { !hasPinched && !isRecording },
+                    text = shownZoom?.let { "%.1f×".format(it) } ?: PINCH_HINT.takeIf { !hasPinched && !isRecording && !reviewing },
                     Modifier.align(Alignment.TopCenter).padding(12.dp),
                 )
-                // It changes the picture, so it sits on the picture; gone while recording.
-                if (!isRecording) {
-                    FilledIconButton(
-                        onClick = vm.camera::flip,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(44.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = Color.Black.copy(alpha = 0.5f),
-                            contentColor = Color.White,
-                        ),
-                    ) { Icon(Icons.Filled.Cameraswitch, "Switch camera", Modifier.rotate(iconAngle)) }
+                if (reviewing) Review(review, snippets, Modifier.fillMaxSize())
+                // These change the picture, so they sit on the picture; gone while recording.
+                if (!isRecording && snippets.isNotEmpty()) {
+                    PreviewButton(
+                        if (reviewing) Icons.Filled.Close else Icons.Filled.PlayArrow,
+                        if (reviewing) "Back to the camera" else "Play your snippets",
+                        iconAngle,
+                        Modifier.align(Alignment.BottomStart),
+                    ) { if (reviewing) review.close() else review.open() }
+                }
+                if (!isRecording && !reviewing) {
+                    PreviewButton(Icons.Filled.Cameraswitch, "Switch camera", iconAngle, Modifier.align(Alignment.BottomEnd), vm.camera::flip)
                 }
                 // On top of the preview, so it neither resizes it nor ends up in the video.
                 if (isRecording) Box(Modifier.fillMaxSize().border(5.dp, RecordRed))
@@ -191,6 +206,8 @@ fun RecordScreen(
                 currentMs = if (!isRecording) 0 else if (fastForward) currentMs / Config.FAST_FORWARD else currentMs,
                 maxMs = maxMs,
                 fastForward = fastForward,
+                playedMs = { if (reviewing) review.positionMs else null },
+                onSnippetTap = { index -> if (!isRecording) review.open(startOfSnippet(snippets, index)) },
                 modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp),
             )
 
@@ -200,9 +217,16 @@ fun RecordScreen(
                     enabled = !isRecording,
                     iconAngle = iconAngle,
                     labels = filterNames,
-                    onChange = vm.camera::setFilters,
+                    // Only the camera shows what a filter does.
+                    onChange = {
+                        review.close()
+                        vm.camera.setFilters(it)
+                    },
                     fastForward = fastForward,
-                    onFastForward = vm::setFastForward,
+                    onFastForward = {
+                        review.close()
+                        vm.setFastForward(it)
+                    },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                 )
             }
@@ -217,7 +241,10 @@ fun RecordScreen(
                 RecordButton(
                     isRecording,
                     full = snippets.sumOf { it.durationMs } >= maxMs,
-                    onPress = vm::press,
+                    onPress = {
+                        review.close()
+                        vm.press()
+                    },
                     onRelease = vm::release,
                 )
                 ControlButton(Icons.Filled.Check, "Finish", iconAngle, hasSnippets) { confirmFinish = true }
@@ -232,6 +259,10 @@ private val PROGRESS_HEIGHT = 36.dp
 private val STRIP_HEIGHT = 104.dp
 private val STRIP_HEIGHT_NO_NAMES = 64.dp
 private val RECORD_ROW_HEIGHT = 112.dp
+
+/** Where the snippet begins in the video, in ms: rounded up, so that nothing of the one before is seen. */
+private fun startOfSnippet(snippets: List<Snippet>, index: Int): Long =
+    if (index == 0) 0 else snippets.take(index).sumOf { it.recordedMs * 1000 / it.speed } / 1000 + 1
 
 private const val PINCH_HINT = "Pinch to zoom"
 
@@ -252,6 +283,19 @@ private fun ZoomLabel(text: String?, modifier: Modifier) {
             Text(lastText, color = Color.White, style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
         }
     }
+}
+
+/** A see-through button in a corner of the preview. */
+@Composable
+private fun PreviewButton(icon: ImageVector, label: String, iconAngle: Float, modifier: Modifier, onClick: () -> Unit) {
+    FilledIconButton(
+        onClick = onClick,
+        modifier = modifier.padding(12.dp).size(44.dp),
+        colors = IconButtonDefaults.filledIconButtonColors(
+            containerColor = Color.Black.copy(alpha = 0.5f),
+            contentColor = Color.White,
+        ),
+    ) { Icon(icon, label, Modifier.rotate(iconAngle)) }
 }
 
 /** Undo and Finish: small round buttons with a label; the icon turns with the phone. */
@@ -301,9 +345,18 @@ private fun RecordButton(isRecording: Boolean, full: Boolean, onPress: () -> Uni
 /**
  * Recorded share of the maximum length: one segment per snippet, and the time next to it. With
  * [fastForward], the speed is in front: the preview looks as always, but the bar fills more slowly.
+ * While the snippets are played, a mark shows where in the video that is ([playedMs]).
  */
 @Composable
-private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long, fastForward: Boolean, modifier: Modifier) {
+private fun SnippetProgress(
+    snippetMs: List<Long>,
+    currentMs: Long,
+    maxMs: Long,
+    fastForward: Boolean,
+    playedMs: () -> Long?,
+    onSnippetTap: (Int) -> Unit,
+    modifier: Modifier,
+) {
     val track = MaterialTheme.colorScheme.surfaceVariant
     val background = MaterialTheme.colorScheme.background
     val usedMs = snippetMs.sum() + currentMs
@@ -312,7 +365,37 @@ private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long,
             Text("${Config.FAST_FORWARD}×", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(12.dp))
         }
-        Canvas(Modifier.weight(1f).height(10.dp).clip(CircleShape)) {
+        val mark = MaterialTheme.colorScheme.onBackground
+        val snippets by rememberUpdatedState(snippetMs)
+        val onTap by rememberUpdatedState(onSnippetTap)
+        Canvas(
+            Modifier
+                .weight(1f)
+                .height(10.dp)
+                .pointerInput(maxMs) {
+                    detectTapGestures { tap ->
+                        val tappedMs = tap.x / size.width * maxMs
+                        var end = 0L
+                        val index = snippets.indexOfFirst { ms -> end += ms; tappedMs < end }
+                        if (index >= 0) onTap(index)
+                    }
+                }
+                // Above and below the bar, and not cut off by its round ends.
+                .drawWithContent {
+                    drawContent()
+                    val at = playedMs() ?: return@drawWithContent
+                    val width = 4.dp.toPx()
+                    val over = 4.dp.toPx()
+                    val x = (size.width * at / maxMs - width / 2).coerceIn(0f, size.width - width)
+                    val corner = CornerRadius(width / 2)
+                    val edge = 2.dp.toPx()
+                    drawRoundRect(
+                        background, Offset(x - edge, -over - edge), Size(width + 2 * edge, size.height + 2 * (over + edge)), CornerRadius(width / 2 + edge),
+                    )
+                    drawRoundRect(mark, Offset(x, -over), Size(width, size.height + 2 * over), corner)
+                }
+                .clip(CircleShape)
+        ) {
             drawRect(track)
             val pxPerMs = size.width / maxMs
             val gap = 2.dp.toPx()
