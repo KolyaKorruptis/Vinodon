@@ -1,0 +1,1 @@
+* Fixed: with Slow Motion, filters were applied twice in the finished video
