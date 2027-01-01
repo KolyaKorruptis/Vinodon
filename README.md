@@ -23,7 +23,7 @@ Hold the red button to record, let go to pause, record as many snippets as you l
 - **Stop motion**: tap the button instead of holding it to take a single picture.
 - **Snippets**: play back what you have so far and undo what you don't like. Unfinished recordings survive closing the app so you can continue filming whenever you like.
 - **Sound**: post or share your video muted (so it loops on Mastodon) or with its original sound. Or add a music file from your phone as a soundtrack!
-- **Private**: no ads, no tracking.
+- **Private**: no ads, no tracking, all processing happens on the phone.
 
 ## Screenshots
 
