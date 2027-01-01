@@ -12,21 +12,24 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
-import androidx.camera.core.CameraEffect
-import androidx.camera.core.SurfaceOutput
-import androidx.camera.core.SurfaceProcessor
 import androidx.camera.core.SurfaceRequest
 import androidx.media3.common.C
 import androidx.media3.common.util.GlProgram
 import androidx.media3.common.util.GlUtil
 import io.github.kolyakorruptis.vinodon.BuildConfig
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 
 /**
- * Shows [Filter]s live in the viewfinder: CameraX sends the preview's frames through here, never
- * the recording's. [onError] is called on the filter's own thread.
+ * Shows [Filter]s live in the viewfinder: takes the preview's frames from the camera ([showCamera])
+ * and draws them on the screen ([setScreen]). [onError] is called on the filter's own thread.
+ *
+ * Not a CameraX effect on purpose: when the camera can't deliver preview and recording separately
+ * (at 60 fps on a Galaxy S25, for one), CameraX makes both from one stream and runs an effect for
+ * the preview on that, so the recording would get the filter too, and once more when stitching.
  */
-class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor {
+class PreviewFilter(private val onError: (Throwable) -> Unit) {
 
     /** Applied in this order. Can be changed at any time, but not to none; the next frame uses it. */
     @Volatile
@@ -44,9 +47,6 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
     private val handler = Handler(thread.looper)
     private val executor = Executor { handler.post(it) }
 
-    /** To be added to the camera's session. */
-    val effect: CameraEffect = object : CameraEffect(PREVIEW, executor, this, { onError(it) }) {}
-
     // Everything below is used on [thread] only.
     private var display: EGLDisplay? = null
     private var context: EGLContext? = null
@@ -55,52 +55,86 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
     private var programFilters = emptyList<Filter>()
     private val between = mutableListOf<SquareTexture>()
     private var input: SurfaceTexture? = null
-    private val outputs = mutableMapOf<SurfaceOutput, EGLSurface>()
-    private val textureMatrix = FloatArray(16)
-    private val outputMatrix = FloatArray(16)
+    /** From the square on the screen to the camera's frame; null until CameraX has told how the frame lies. */
+    private var matrix: FloatArray? = null
+    private var screen: Screen? = null
     private var statsFrames = 0
     private var statsSince = 0L
     private var statsDrawMs = 0f
 
-    override fun onInputSurface(request: SurfaceRequest) {
-        try {
-            setUpGl()
-            val textureId = GlUtil.createExternalTexture()
-            val texture = SurfaceTexture(textureId)
-            texture.setDefaultBufferSize(request.resolution.width, request.resolution.height)
-            val surface = Surface(texture)
-            input = texture
-            texture.setOnFrameAvailableListener({ if (it === input) draw(it, textureId, request) }, handler)
-            request.provideSurface(surface, executor) {
-                texture.setOnFrameAvailableListener(null)
-                if (input === texture) input = null
-                texture.release()
-                surface.release()
-                GlUtil.deleteTexture(textureId)
+    private class Screen(val surface: Surface, val eglSurface: EGLSurface, val width: Int, val height: Int)
+
+    /** Answers the preview's [request] for somewhere to put its frames. */
+    fun showCamera(request: SurfaceRequest) {
+        handler.post {
+            try {
+                setUpGl()
+                val textureId = GlUtil.createExternalTexture()
+                val texture = SurfaceTexture(textureId)
+                val size = request.resolution
+                texture.setDefaultBufferSize(size.width, size.height)
+                val surface = Surface(texture)
+                input = texture
+                matrix = null
+                request.setTransformationInfoListener(executor) {
+                    if (input === texture) {
+                        val crop = it.cropRect
+                        matrix = screenToFrame(
+                            size.width, size.height, crop.left, crop.top, crop.right, crop.bottom,
+                            it.rotationDegrees, it.isMirroring,
+                        )
+                    }
+                }
+                texture.setOnFrameAvailableListener({ if (it === input) draw(it, textureId, request) }, handler)
+                request.provideSurface(surface, executor) {
+                    texture.setOnFrameAvailableListener(null)
+                    if (input === texture) input = null
+                    texture.release()
+                    surface.release()
+                    GlUtil.deleteTexture(textureId)
+                }
+            } catch (e: Exception) {
+                request.willNotProvideSurface()
+                onError(e)
             }
-        } catch (e: Exception) {
-            request.willNotProvideSurface()
-            onError(e)
         }
     }
 
-    override fun onOutputSurface(output: SurfaceOutput) {
-        try {
-            setUpGl()
-            val surface = output.getSurface(executor) { removeOutput(output) }
-            outputs[output] = GlUtil.createEglSurface(display!!, surface, C.COLOR_TRANSFER_SDR, false)
-        } catch (e: Exception) {
-            output.close()
-            onError(e)
+    /** Draws on [surface] from now on; also to be called when its size changes. */
+    fun setScreen(surface: Surface, width: Int, height: Int) {
+        handler.post {
+            try {
+                setUpGl()
+                val before = screen
+                if (before?.surface === surface) {
+                    // The same window can't have two EGL surfaces.
+                    screen = Screen(surface, before.eglSurface, width, height)
+                } else {
+                    dropScreen()
+                    val eglSurface = GlUtil.createEglSurface(display!!, surface, C.COLOR_TRANSFER_SDR, false)
+                    screen = Screen(surface, eglSurface, width, height)
+                }
+            } catch (e: Exception) {
+                onError(e)
+            }
         }
     }
 
-    private fun removeOutput(output: SurfaceOutput) {
-        outputs.remove(output)?.let {
-            GlUtil.focusEglSurface(display!!, context!!, placeholder!!, 1, 1)
-            GlUtil.destroyEglSurface(display, it)
+    /** Waits until nothing draws on [surface] any more, because Android takes it away right after. */
+    fun removeScreen(surface: Surface) {
+        val done = CountDownLatch(1)
+        val posted = handler.post {
+            if (screen?.surface === surface) dropScreen()
+            done.countDown()
         }
-        output.close()
+        if (posted) done.await(1, TimeUnit.SECONDS)
+    }
+
+    private fun dropScreen() {
+        val old = screen ?: return
+        screen = null
+        GlUtil.focusEglSurface(display!!, context!!, placeholder!!, 1, 1)
+        GlUtil.destroyEglSurface(display, old.eglSurface)
     }
 
     private fun setUpGl() {
@@ -116,37 +150,34 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
         val started = SystemClock.elapsedRealtimeNanos()
         try {
             texture.updateTexImage()
-            texture.getTransformMatrix(textureMatrix)
+            val matrix = matrix ?: return
+            val screen = screen ?: return
             val programs = programsFor(filters)
             if (programs.isEmpty()) return
-            for ((output, eglSurface) in outputs) {
-                val size = output.size
-                GlUtil.focusEglSurface(display!!, context!!, eglSurface, size.width, size.height)
-                val steps = texturesBetween(programs.size - 1, minOf(size.width, size.height))
-                output.updateTransformMatrix(outputMatrix, textureMatrix)
-                val square = squareScale(size.width, size.height)
-                programs.forEachIndexed { i, program ->
-                    val target = steps.getOrNull(i)
-                    if (target != null) {
-                        GlUtil.focusFramebufferUsingCurrentContext(target.framebuffer, target.size, target.size)
-                    } else if (i > 0) {
-                        GlUtil.focusEglSurface(display!!, context!!, eglSurface, size.width, size.height)
-                    }
-                    program.use()
-                    program.setSamplerTexIdUniform("uTexture", if (i == 0) textureId else steps[i - 1].texture, 0)
-                    program.setFloatsUniformIfPresent("uMatrix", outputMatrix)
-                    program.setFloatsUniform("uIn", if (i == 0) square else WHOLE)
-                    program.setFloatsUniform("uOut", if (target == null) square else WHOLE)
-                    program.setFloatsUniformIfPresent("uUp", upOnScreen(deviceRotation))
-                    program.setFloatsUniformIfPresent("uSide", floatArrayOf(if (mirrored) -1f else 1f))
-                    program.setFloatsUniformIfPresent("uTime", floatArrayOf(Filter.clock(started / 1_000_000)))
-                    program.bindAttributesAndUniforms()
-                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-                    GlUtil.checkGlError()
+            GlUtil.focusEglSurface(display!!, context!!, screen.eglSurface, screen.width, screen.height)
+            val steps = texturesBetween(programs.size - 1, minOf(screen.width, screen.height))
+            val square = squareScale(screen.width, screen.height)
+            programs.forEachIndexed { i, program ->
+                val target = steps.getOrNull(i)
+                if (target != null) {
+                    GlUtil.focusFramebufferUsingCurrentContext(target.framebuffer, target.size, target.size)
+                } else if (i > 0) {
+                    GlUtil.focusEglSurface(display!!, context!!, screen.eglSurface, screen.width, screen.height)
                 }
-                EGLExt.eglPresentationTimeANDROID(display, eglSurface, texture.timestamp)
-                EGL14.eglSwapBuffers(display, eglSurface)
+                program.use()
+                program.setSamplerTexIdUniform("uTexture", if (i == 0) textureId else steps[i - 1].texture, 0)
+                program.setFloatsUniformIfPresent("uMatrix", matrix)
+                program.setFloatsUniform("uIn", WHOLE)
+                program.setFloatsUniform("uOut", if (target == null) square else WHOLE)
+                program.setFloatsUniformIfPresent("uUp", upOnScreen(deviceRotation))
+                program.setFloatsUniformIfPresent("uSide", floatArrayOf(if (mirrored) -1f else 1f))
+                program.setFloatsUniformIfPresent("uTime", floatArrayOf(Filter.clock(started / 1_000_000)))
+                program.bindAttributesAndUniforms()
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+                GlUtil.checkGlError()
             }
+            EGLExt.eglPresentationTimeANDROID(display, screen.eglSurface, texture.timestamp)
+            EGL14.eglSwapBuffers(display, screen.eglSurface)
         } catch (e: Exception) {
             input = null
             onError(e)
@@ -195,9 +226,9 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
         statsDrawMs += (now - startedNanos) / 1e6f
         if (statsFrames > 90) {
             Log.d(
-                TAG, "%s: %.1f fps, %.1f ms per frame, camera %s, outputs %s".format(
+                TAG, "%s: %.1f fps, %.1f ms per frame, camera %s, screen %s".format(
                     programFilters, (statsFrames - 1) * 1e9f / (now - statsSince), statsDrawMs / statsFrames,
-                    request.resolution, outputs.keys.map { it.size },
+                    request.resolution, screen?.let { "${it.width}x${it.height}" },
                 )
             )
             statsFrames = 0
@@ -205,11 +236,11 @@ class PreviewFilter(private val onError: (Throwable) -> Unit) : SurfaceProcessor
         }
     }
 
-    /** Ends the thread; the camera must not use [effect] any more. */
+    /** Ends the thread; nothing may be shown here any more. */
     fun release() {
         handler.post {
             input = null
-            outputs.keys.toList().forEach { removeOutput(it) }
+            dropScreen()
             programs.forEach { it.delete() }
             between.forEach { it.delete() }
             if (context != null) {

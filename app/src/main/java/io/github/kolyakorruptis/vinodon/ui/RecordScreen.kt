@@ -10,6 +10,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.AndroidExternalSurface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -97,6 +98,7 @@ fun RecordScreen(
     val owner = LocalLifecycleOwner.current
     val lensFacing by vm.camera.lensFacing.collectAsState()
     val surfaceRequest by vm.camera.surfaceRequest.collectAsState()
+    val filteredPreview by vm.camera.filteredPreview.collectAsState()
     val isRecording by vm.camera.isRecording.collectAsState()
     val currentMs by vm.camera.currentMs.collectAsState()
     val snippets by vm.session.snippets.collectAsState()
@@ -160,16 +162,20 @@ fun RecordScreen(
                     .clipToBounds()
                     .background(Color.DarkGray)
             ) {
+                val pinching = Modifier.fillMaxSize().pointerInput(Unit) {
+                    detectTransformGestures { _, _, zoom, _ -> vm.pinch(zoom) }
+                }
                 surfaceRequest?.let { request ->
-                    CameraXViewfinder(
-                        surfaceRequest = request,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                detectTransformGestures { _, _, zoom, _ -> vm.pinch(zoom) }
-                            },
-                        contentScale = ContentScale.Crop,
-                    )
+                    CameraXViewfinder(surfaceRequest = request, modifier = pinching, contentScale = ContentScale.Crop)
+                }
+                filteredPreview?.let { preview ->
+                    AndroidExternalSurface(pinching) {
+                        onSurface { surface, width, height ->
+                            preview.setScreen(surface, width, height)
+                            surface.onChanged { w, h -> preview.setScreen(this, w, h) }
+                            surface.onDestroyed { preview.removeScreen(this) }
+                        }
+                    }
                 }
                 if (BuildConfig.DEBUG && diagnostics.isNotEmpty()) {
                     Text(

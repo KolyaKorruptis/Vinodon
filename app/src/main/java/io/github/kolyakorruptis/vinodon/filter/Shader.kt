@@ -77,3 +77,35 @@ internal fun squareScale(width: Int, height: Int): FloatArray {
     val side = minOf(width, height).toFloat()
     return floatArrayOf(side / width, side / height)
 }
+
+/**
+ * The matrix for the camera's frames in the preview: from the square on the screen (0 to 1, from the
+ * bottom left) to the middle square of the frame's crop rectangle, in a [width] x [height] frame
+ * (0 to 1, from the top left). The frame has to be turned clockwise by [rotationDegrees] and then
+ * mirrored if [mirrored], see CameraX's SurfaceRequest.TransformationInfo.
+ */
+internal fun screenToFrame(
+    width: Int, height: Int, left: Int, top: Int, right: Int, bottom: Int, rotationDegrees: Int, mirrored: Boolean,
+): FloatArray {
+    val side = minOf(right - left, bottom - top).toFloat()
+    val (cos, sin) = when (rotationDegrees) {
+        90 -> 0f to 1f
+        180 -> -1f to 0f
+        270 -> 0f to -1f
+        else -> 1f to 0f
+    }
+    val flip = if (mirrored) -1f else 1f
+    // How far to go in the frame for a step to the right and a step up on the screen.
+    val rightX = flip * cos * side / width
+    val rightY = -flip * sin * side / height
+    val upX = -sin * side / width
+    val upY = -cos * side / height
+    val middleX = (left + right) / 2f / width
+    val middleY = (top + bottom) / 2f / height
+    return floatArrayOf(
+        rightX, rightY, 0f, 0f,
+        upX, upY, 0f, 0f,
+        0f, 0f, 1f, 0f,
+        middleX - (rightX + upX) / 2, middleY - (rightY + upY) / 2, 0f, 1f,
+    )
+}
