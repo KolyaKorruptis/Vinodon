@@ -90,11 +90,11 @@ class VideoCamera(private val context: Context) {
     private val _filters = MutableStateFlow(emptyList<Filter>())
     val filters: StateFlow<List<Filter>> = _filters.asStateFlow()
 
-    /** For slow motion: how many times as many pictures as usual are taken, 1 is off. */
+    /** How many times slower the next snippets run in the video, which needs more pictures per second; 1 is off. */
     private val _slowdown = MutableStateFlow(1)
     val slowdown: StateFlow<Int> = _slowdown.asStateFlow()
 
-    /** What this camera can do of that, and with it how slow slow motion can be. */
+    /** What this camera can do of that. */
     private val _slowdowns = MutableStateFlow(emptyList<Int>())
     val slowdowns: StateFlow<List<Int>> = _slowdowns.asStateFlow()
 
@@ -162,7 +162,7 @@ class VideoCamera(private val context: Context) {
         val zoom = camera?.cameraInfo?.zoomState?.value
         bindInfo = buildString {
             append(if (_lensFacing.value == CameraSelector.LENS_FACING_BACK) "back" else "front")
-            append(" · ${NORMAL_FPS * _slowdown.value} fps, slow: ").append(possible.ifEmpty { "no" })
+            append(" · ${setup.fps} fps, slow: ").append(possible.ifEmpty { "no" })
             append("\nstab: ").append(setup.stabilization)
             if (zoom != null) append(" · zoom %.2f–%.1f×".format(zoom.minZoomRatio, zoom.maxZoomRatio))
         }
@@ -172,16 +172,16 @@ class VideoCamera(private val context: Context) {
 
     private class Setup(
         val preview: Preview, val video: VideoCapture<Recorder>, val config: SessionConfig,
-        val usesFeatures: Boolean, val stabilization: String,
+        val fps: Int, val usesFeatures: Boolean, val stabilization: String,
     )
 
     /**
-     * The camera set up for pictures [slowdown] times as often as usual, steady if possible; null
+     * The camera set up for running [slowdown] times slower in the video, steady if possible; null
      * if this camera can't do that outside of its special high-speed mode.
      */
     private fun slowSetup(info: CameraInfo, slowdown: Int, effect: CameraEffect?): Setup? {
-        val fps = NORMAL_FPS * slowdown
-        if (info.supportedFrameRateRanges.none { it.upper >= fps }) return null
+        // Only fixed rates: with others, the camera would take fewer pictures in low light.
+        val fps = slowMotionFps(info.supportedFrameRateRanges.filter { it.lower == it.upper }.map { it.upper }, slowdown) ?: return null
         return listOf(true, false).firstNotNullOfOrNull { steady ->
             try {
                 setup(info, fps, steady, effect).takeIf { info.isSessionConfigSupported(it.config) }
@@ -248,7 +248,7 @@ class VideoCamera(private val context: Context) {
                 setFrameRateRange(Range(fps, fps))
             }
         }.build()
-        return Setup(preview, video, config, useFeatureGroup, stabilization)
+        return Setup(preview, video, config, fps, useFeatureGroup, stabilization)
     }
 
     /** Called with the phone's physical orientation; the UI itself stays portrait. */
@@ -449,9 +449,7 @@ class VideoCamera(private val context: Context) {
     private companion object {
         const val TAG = "VideoCamera"
 
-        const val NORMAL_FPS = 30
-
-        /** Half and a quarter of the speed need 60 and 120 pictures per second. */
+        /** Half and a quarter of the speed, if the camera is fast enough, see [slowMotionFps]. */
         val SLOWDOWNS = listOf(2, 4)
 
         /** A shorter press takes a single picture. */
@@ -461,3 +459,15 @@ class VideoCamera(private val context: Context) {
         const val FIRST_DATA_MS = 2_000L
     }
 }
+
+private const val NORMAL_FPS = 30
+
+/** As in the cinema; with fewer pictures per second, movement gets choppy. */
+private const val LEAST_FPS = 24
+
+/**
+ * Which of the camera's [rates] to record with for a video [slowdown] times slower: as close as
+ * possible to the usual rate once it is slowed down; null if none is fast enough.
+ */
+internal fun slowMotionFps(rates: List<Int>, slowdown: Int): Int? =
+    rates.filter { it in LEAST_FPS * slowdown..NORMAL_FPS * slowdown }.maxOrNull()
