@@ -76,6 +76,8 @@ suspend fun renderUpload(
             }
         }
         transformer = Transformer.Builder(context)
+            // No export statistics for Android's media metrics
+            .setUsePlatformDiagnostics(false)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .apply { if (videoBitrate != null) setEncoderFactory(videoEncoderFactory(context, videoBitrate)) }

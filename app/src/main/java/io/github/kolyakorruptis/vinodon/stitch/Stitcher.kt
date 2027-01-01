@@ -79,6 +79,8 @@ class Stitcher(
         val output = File(folder, VideoItem.VIDEO + ".part")
 
         val t = Transformer.Builder(context)
+            // No export statistics for Android's media metrics
+            .setUsePlatformDiagnostics(false)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
             .setEncoderFactory(videoEncoderFactory(context, Config.STITCH_BITRATE))

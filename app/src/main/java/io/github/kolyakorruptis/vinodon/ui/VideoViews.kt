@@ -93,7 +93,8 @@ import kotlinx.coroutines.withContext
 fun LoopingVideo(file: File, sound: Sound, music: MusicClip?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val player = remember(file) {
-        ExoPlayer.Builder(context).build().apply {
+        // No playback statistics for Android's media metrics
+        ExoPlayer.Builder(context).setUsePlatformDiagnostics(false).build().apply {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
             playWhenReady = true
