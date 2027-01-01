@@ -312,7 +312,6 @@ private fun SnippetProgress(snippetMs: List<Long>, currentMs: Long, maxMs: Long,
         if (fastForward) {
             Text(
                 "${Config.FAST_FORWARD}×",
-                color = fastOrangeText(),
                 fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.labelLarge,
             )

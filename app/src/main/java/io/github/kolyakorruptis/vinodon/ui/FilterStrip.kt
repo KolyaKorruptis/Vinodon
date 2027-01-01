@@ -78,7 +78,7 @@ fun FilterStrip(
             item(key = "fastForward") {
                 FilterItem(
                     "Fast Forward", Icons.Filled.FastForward, fastForward, null, enabled, iconAngle, labels, Modifier.animateItem(),
-                    activeColors = Triple(FastOrange, Color.Black, fastOrangeText()),
+                    activeColors = Triple(FastOrange, Color.Black, MaterialTheme.colorScheme.onBackground),
                 ) {
                     state.requestScrollToItem(0)
                     onFastForward(!fastForward)
